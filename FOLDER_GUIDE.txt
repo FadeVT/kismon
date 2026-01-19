@@ -1,0 +1,85 @@
+===============================================================================
+KISMON FOLDER GUIDE - Quick Reference
+===============================================================================
+
+WHERE TO FIND THINGS:
+
+📦 INSTALLERS (Ready to distribute)
+   Location: dist/
+   - Kismon-1.0.3-Setup.exe (38 MB) - Windows installer with wizard
+   - Kismon-1.0.3-Portable.zip (52 MB) - Extract and run anywhere
+
+📚 DOCUMENTATION
+   Location: docs/
+   - All installation guides
+   - Build instructions
+   - Testing guides
+   - Technical details
+
+🔧 DEVELOPMENT
+   - Source code: kismon/ folder
+   - Build script: build_windows_installer.py
+   - Tests: test_crossplatform.py
+   - Launch scripts: run_kismon.bat, test_gui.bat
+
+⚙️ CONFIGURATION FILES
+   - Python setup: setup.py
+   - PyInstaller: kismon.spec
+   - Inno Setup: installer.iss
+   - Git ignore: .gitignore
+
+===============================================================================
+QUICK ACTIONS:
+
+To run Kismon from source:
+  → Double-click: run_kismon.bat
+
+To build new installer:
+  → Run in MSYS2 MINGW64:
+    cd "/c/Users/zx6r1/OneDrive/Documents/Visual Studio Projects/Kismon"
+    PATH="/c/msys64/mingw64/bin:$PATH" C:/msys64/mingw64/bin/python.exe build_windows_installer.py
+
+To find installers:
+  → Look in: dist/ folder
+    - Kismon-1.0.3-Setup.exe
+    - Kismon-1.0.3-Portable.zip
+
+To read documentation:
+  → Open: docs/README.md (documentation index)
+
+===============================================================================
+FOR GITHUB UPLOAD:
+
+✅ Include (source code and docs):
+   - kismon/ folder
+   - bin/ folder
+   - files/ folder
+   - docs/ folder
+   - debian/ folder
+   - *.py files (setup.py, build scripts, tests)
+   - *.bat files (Windows launchers)
+   - *.spec (PyInstaller config)
+   - *.iss (Inno Setup config)
+   - README.md, COPYING, PROJECT_STRUCTURE.md
+   - Makefile, .gitignore
+
+❌ Don't include (build outputs):
+   - dist/ folder
+   - build/ folder
+   - __pycache__/ folders
+   - *.pyc files
+   - msys2-installer.exe
+   - innosetup-installer.exe
+
+The .gitignore file already handles this for you!
+
+===============================================================================
+DISTRIBUTION:
+
+For users, provide only these files from dist/:
+  1. Kismon-1.0.3-Setup.exe - Recommended for most users
+  2. Kismon-1.0.3-Portable.zip - For portable/advanced users
+
+Users do NOT need source code to run Kismon!
+
+===============================================================================

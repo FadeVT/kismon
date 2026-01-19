@@ -1,0 +1,92 @@
+╔══════════════════════════════════════════════════════════════════════╗
+║                    KISMON PROJECT - VISUAL MAP                       ║
+╚══════════════════════════════════════════════════════════════════════╝
+
+┌─ WHERE IS EVERYTHING? ───────────────────────────────────────────────┐
+│                                                                       │
+│  📦 YOUR INSTALLERS (Ready to share!)                                │
+│     └─ dist/                                                          │
+│        ├─ Kismon-1.0.3-Setup.exe .......... 38 MB Windows installer  │
+│        └─ Kismon-1.0.3-Portable.zip ....... 52 MB Portable version   │
+│                                                                       │
+│  📚 ALL DOCUMENTATION                                                 │
+│     └─ docs/                                                          │
+│        ├─ README.md ...................... Documentation index       │
+│        ├─ WINDOWS_INSTALL_GUIDE.md ....... Installation help         │
+│        ├─ BUILD_INSTALLER.md ............. How to build              │
+│        └─ [8 more guides]                                             │
+│                                                                       │
+│  🔧 SOURCE CODE                                                       │
+│     └─ kismon/                                                        │
+│        ├─ core.py ........................ Main app                   │
+│        ├─ gui.py ......................... GUI window                 │
+│        ├─ map.py ......................... Map features               │
+│        └─ [11 more files + 2 subfolders]                              │
+│                                                                       │
+│  🚀 QUICK LAUNCHERS                                                   │
+│     ├─ run_kismon.bat .................... Launch GUI                 │
+│     └─ test_gui.bat ...................... Test with errors shown     │
+│                                                                       │
+│  🛠️ BUILD TOOLS                                                       │
+│     ├─ build_windows_installer.py ........ Build everything          │
+│     └─ build_installer.bat ............... Batch wrapper              │
+│                                                                       │
+│  📖 QUICK GUIDES (at root)                                            │
+│     ├─ FOLDER_GUIDE.txt .................. Quick reference (START HERE!) │
+│     ├─ ORGANIZATION_SUMMARY.md ........... This organization         │
+│     ├─ PROJECT_STRUCTURE.md .............. Detailed structure        │
+│     └─ README.md ......................... Main README                │
+│                                                                       │
+└───────────────────────────────────────────────────────────────────────┘
+
+┌─ TYPICAL TASKS ──────────────────────────────────────────────────────┐
+│                                                                       │
+│  🎯 I want to RUN Kismon                                              │
+│     → Double-click: run_kismon.bat                                    │
+│                                                                       │
+│  🎯 I want to FIND the installers                                     │
+│     → Look in: dist/                                                  │
+│     → Files: Kismon-1.0.3-Setup.exe or Kismon-1.0.3-Portable.zip     │
+│                                                                       │
+│  🎯 I want to READ documentation                                      │
+│     → Open: docs/README.md                                            │
+│                                                                       │
+│  🎯 I want to BUILD a new installer                                   │
+│     → Run: build_windows_installer.py (in MSYS2 MINGW64)             │
+│                                                                       │
+│  🎯 I want to UNDERSTAND the project                                  │
+│     → Read: FOLDER_GUIDE.txt (you are here!)                          │
+│     → Then: ORGANIZATION_SUMMARY.md                                   │
+│                                                                       │
+└───────────────────────────────────────────────────────────────────────┘
+
+┌─ FOR GITHUB ─────────────────────────────────────────────────────────┐
+│                                                                       │
+│  ✅ INCLUDE (Git tracks these):                                       │
+│     • Source code (kismon/)                                           │
+│     • Documentation (docs/)                                           │
+│     • Scripts (*.py, *.bat)                                           │
+│     • Configs (*.spec, *.iss, setup.py)                               │
+│     • README, COPYING, guides                                         │
+│                                                                       │
+│  ❌ EXCLUDE (Git ignores these):                                      │
+│     • dist/ (installers - too large for Git)                          │
+│     • build/ (temporary build files)                                  │
+│     • __pycache__/ (Python cache)                                     │
+│     • Downloaded installers (msys2, innosetup)                        │
+│                                                                       │
+│  📤 For releases, upload from dist/:                                  │
+│     • Kismon-1.0.3-Setup.exe                                          │
+│     • Kismon-1.0.3-Portable.zip                                       │
+│                                                                       │
+└───────────────────────────────────────────────────────────────────────┘
+
+┌─ SIZES ──────────────────────────────────────────────────────────────┐
+│                                                                       │
+│  Setup.exe .............. 38 MB   (Installer with wizard)            │
+│  Portable.zip ........... 52 MB   (Extract and run)                  │
+│  Source code ............ ~2 MB   (Everything in Git)                │
+│                                                                       │
+└───────────────────────────────────────────────────────────────────────┘
+
+              Everything is organized and ready to go! 🎉
