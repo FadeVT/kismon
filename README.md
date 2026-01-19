@@ -45,8 +45,8 @@ Kismon is a cross-platform GUI client that connects to Kismet servers via the RE
 
 ### Quick Start
 
-- **Windows Users**: Download `Kismon-Setup.exe` from [Releases](../../releases) and run the installer
-- **Portable Version**: Download `Kismon-Portable.zip`, extract, and run
+- **Windows Users**: Download `Install-Kismon.exe` from [Releases](https://github.com/FadeVT/kismon/releases) and run the installer
+- **Portable Version**: Download `Kismon-Portable.zip`, extract, and run `kismon.exe`
 - **Linux/macOS**: Follow installation instructions below
 
 📚 **[Complete Documentation](docs/)** - Installation guides, build instructions, and more
@@ -72,15 +72,23 @@ Or just use `make` instead of the python commands.
 
 ### Windows
 
-1. Install Python 3: https://www.python.org/downloads/
-2. Install PyGObject for Windows: https://pygobject.readthedocs.io/en/latest/getting_started.html#windows
-3. Install Kismon:
-```
-> git clone https://github.com/Kismon/kismon.git kismon
-> cd kismon
-> python setup.py build
-> python setup.py install
-```
+**Option 1: Pre-built Installer (Recommended)**
+
+Download the Windows installer from the [Releases](https://github.com/FadeVT/kismon/releases) page:
+- `Install-Kismon.exe` - Full installer with uninstaller
+- `Kismon-Portable.zip` - Portable version, no installation required
+
+**Option 2: Build from Source**
+
+See [docs/BUILD_INSTALLER.md](docs/BUILD_INSTALLER.md) for complete build instructions using MSYS2.
+
+**Features in this Windows build:**
+- Native Windows installer
+- Resizable windows
+- Light/Dark mode toggle
+- Map zoom level indicator
+- Automatic chunked tile downloads
+- Color customization for network types
 
 ### macOS
 
