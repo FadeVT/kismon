@@ -170,10 +170,17 @@ class Core:
             self.client_stop(server_id)
         self.sources[server_id] = {}
         self.init_client_thread(server_id)
+        # Set connecting status
+        if hasattr(self, 'main_window') and self.main_window:
+            self.main_window.kismon_statusbar.set_server_status(server_id, connected=False, connecting=True)
         self.client_threads[server_id].start()
 
     def client_stop(self, server_id):
         self.client_threads[server_id].stop()
+        # Set disconnected status
+        if hasattr(self, 'main_window') and self.main_window:
+            self.main_window.kismon_statusbar.set_server_status(server_id, connected=False)
+            self.main_window.kismon_statusbar.set_sources_count(server_id, 0)
 
     def clients_stop(self):
         for server_id in self.client_threads:
@@ -191,13 +198,20 @@ class Core:
                 self.main_window.log_list.add(server['uri'], error)
             thread.client.error = []
             self.main_window.server_tabs[server_id].server_switch.set_active(False)
+            # Set to "not connected" (gray), not "error" (red) - server unreachable is normal state
+            self.main_window.kismon_statusbar.set_server_status(server_id, connected=False)
             page_num = self.main_window.notebook.page_num(self.main_window.log_list.widget)
             self.main_window.notebook.set_current_page(page_num)
+
+        # Update server status to connected if receiving data
+        if thread.client.connected:
+            self.main_window.kismon_statusbar.set_server_status(server_id, connected=True)
 
         # info
         status = thread.get_queue('status')
         if status:
-            self.main_window.server_tabs[server_id].update_info_table(devices=status['kismet.system.devices.count'])
+            devices_count = status['kismet.system.devices.count']
+            self.main_window.server_tabs[server_id].update_info_table(devices=devices_count)
 
         # gps
         gps = None
@@ -222,6 +236,7 @@ class Core:
                     self.map.add_track(gps['lat'], gps['lon'], server_id)
         if gps:
             self.main_window.server_tabs[server_id].update_gps_table(lat=gps['lat'], lon=gps['lon'], fix=gps['fix'])
+            self.main_window.kismon_statusbar.set_gps_status(gps['fix'])
             if gps['fix'] > 1 and self.map:
                 server_key = "server%s" % (server_id + 1)
                 if server_id == 0:
@@ -234,6 +249,13 @@ class Core:
             message = message_queue.pop(0)
             self.main_window.log_list.add(origin=server['uri'], message=message['kismet.messagebus.message_string'],
                                           timestamp=message['kismet.messagebus.message_time'])
+
+        # Process Kismet server alerts
+        alerts_queue = thread.get_queue("alerts")
+        if alerts_queue:
+            while len(alerts_queue) > 0:
+                alert = alerts_queue.pop(0)
+                self.main_window.kismon_statusbar.add_alert(server['uri'], alert)
 
         datasources = thread.get_queue('datasources')
         if len(datasources) == 0:
@@ -256,6 +278,7 @@ class Core:
                 'channel': ds['kismet.datasource.channel'],
                 'hop': ds['kismet.datasource.hopping'],
                 'hop_rate': ds['kismet.datasource.hop_rate'],
+                'hop_channels': ds.get('kismet.datasource.hop_channels', []),
                 'running': ds['kismet.datasource.running'],
                 'name': ds['kismet.datasource.name'],
                 'uuid': uuid,
@@ -266,6 +289,10 @@ class Core:
 
         if sources_updated is True:
             self.main_window.server_tabs[server_id].update_sources_table(self.sources[server_id])
+
+        # Update status bar with active datasource count
+        active_sources = sum(1 for s in self.sources[server_id].values() if s.get('running', False))
+        self.main_window.kismon_statusbar.set_sources_count(server_id, active_sources)
 
     def datasources_dialog(self, server_id):
         dialog_message = "The Kismet instance %s seems to have no active interfaces.\nDo you want to activate them now? *\n\n* Requires authentification" % (

@@ -77,19 +77,17 @@ class Networks:
         for num in range(self.config["networks"]["num_backups"] - 2, -1, -1):
             backup_filename = "%s.%s" % (filename, num)
             if os.path.isfile(backup_filename):
-                os.rename(backup_filename, "%s.%s" % (filename, num + 1))
+                os.replace(backup_filename, "%s.%s" % (filename, num + 1))
 
         if os.path.isfile(filename):
-            os.rename(filename, filename + ".0")
-        os.rename(tmpfilename, filename)
+            os.replace(filename, filename + ".0")
+        os.replace(tmpfilename, filename)
         return True
 
     def save_networks(self, filename):
-        new_file = "%s.new" % filename
-        f = open(new_file, "w")
-        json.dump(self.networks, f, sort_keys=True, indent=2)
-        f.close()
-        os.rename(new_file, filename)
+        # Write directly to the given filename (caller handles temp file logic)
+        with open(filename, "w") as f:
+            json.dump(self.networks, f, sort_keys=True, indent=2)
 
     def set_autosave(self, minutes, filename=None, notify=None):
         if filename is not None:
@@ -137,6 +135,16 @@ class Networks:
         self.start_queue()
 
     def check_filter(self, mac, network):
+        # PHY type filter (primary filter)
+        if "filter_phy" in self.config:
+            phy = network.get("phy", "IEEE802.11")
+            # Normalize PHY name for filtering
+            phy_key = self._normalize_phy_name(phy)
+            if phy_key in self.config["filter_phy"]:
+                if not self.config["filter_phy"][phy_key]:
+                    return False
+
+        # Network type filter (Wi-Fi sub-type filter)
         if network["type"] not in self.config["filter_type"]:
             self.logger.error("fixme: unknown network type %s" % network["type"])
             self.logger.error(mac)
@@ -166,6 +174,21 @@ class Networks:
                 return False
 
         return True
+
+    def _normalize_phy_name(self, phy_name):
+        """Normalize PHY name to config key format"""
+        phy_map = {
+            "IEEE802.11": "wifi",
+            "Wi-Fi": "wifi",
+            "Bluetooth": "bluetooth",
+            "BTLE": "bluetooth",
+            "RTL433": "rtl433",
+            "ADSB": "adsb",
+            "Z-Wave": "zwave",
+            "METER": "meter",
+            "802.15.4": "802154",
+        }
+        return phy_map.get(phy_name, phy_name.lower())
 
     def apply_filters_on_networks(self, networks=None):
         if networks is None:
@@ -297,9 +320,13 @@ class Networks:
             signal_dbm_max = 0
             signal_dbm_last = 0
 
+        # Get PHY type from device data
+        phy_name = device.get('kismet.device.base.phyname', 'IEEE802.11')
+
         if mac not in self.networks:
             network = {
                 "type": decode_network_typeset(device['dot11.device']['dot11.device.typeset']),
+                "phy": phy_name,
                 "channel": new_channel,
                 "firsttime": device['kismet.device.base.first_time'],
                 "lasttime": device['kismet.device.base.last_time'],
@@ -328,6 +355,8 @@ class Networks:
                 }
             if 'comment' not in network:
                 network['comment'] = ''
+            if 'phy' not in network:
+                network['phy'] = phy_name
 
             if device['kismet.device.base.last_time'] > network["lasttime"]:
                 if gps_fix and ((network["signal_dbm"]["max"] < signal_dbm_max and signal_dbm_max != 0) or

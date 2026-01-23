@@ -29,9 +29,20 @@ class FilterTab:
 
         self.add_checkbox_list(config_key='filter_crypt', title='Encryption', kv=crypt_kv, x=x, y=y)
 
+        # User-friendly display names for network types
+        network_type_display_names = {
+            "infrastructure": "WiFi AP",
+            "ad-hoc": "WiFi Ad-hoc",
+            "probe": "WiFi Probe",
+            "data": "Data",
+            "unknown": "Unknown",
+            "client": "WiFi Client"
+        }
+
         type_kv = []
         for network_type in self.config['filter_type'].keys():
-            type_kv.append((network_type.capitalize(), network_type))
+            display_name = network_type_display_names.get(network_type, network_type.capitalize())
+            type_kv.append((display_name, network_type))
 
         x += 1
         self.add_checkbox_list(config_key='filter_type', title='Network type', kv=type_kv, x=x, y=y)

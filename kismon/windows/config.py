@@ -296,48 +296,95 @@ class ConfigWindow:
 
         # Create a frame for color options
         frame = Gtk.Frame()
-        frame.set_label("Network Type Colors")
-        page.pack_start(frame, False, False, 0)
+        frame.set_label("Device Row Highlighting")
+        page.pack_start(frame, True, True, 0)
+
+        # Scrollable container for many device types
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_min_content_height(250)
+        frame.add(scroll)
 
         grid = Gtk.Grid()
-        grid.set_row_spacing(10)
+        grid.set_row_spacing(8)
         grid.set_column_spacing(10)
         grid.set_property('margin', 10)
-        frame.add(grid)
+        scroll.add(grid)
 
-        # Ensure network_type_colors exists in config
-        if "network_type_colors" not in self.config:
-            self.config["network_type_colors"] = {
-                "infrastructure": "#90EE90",
-                "ad-hoc": "#FFB6C1",
-                "probe": "#87CEEB",
-                "data": "#DDA0DD",
-                "unknown": "#D3D3D3",
-                "client": "#FFDAB9"
-            }
+        # Device type display names (matching Kismet WebUI)
+        device_type_display_names = {
+            "wifi_ap": "Wi-Fi AP",
+            "wifi_adhoc": "Wi-Fi Ad-hoc",
+            "wifi_client": "Wi-Fi Client",
+            "wifi_bridged": "Wi-Fi Bridged",
+            "wifi_wds": "Wi-Fi WDS",
+            "wpa_handshake": "WPA Handshake",
+            "bluetooth": "Bluetooth Device",
+            "bluetooth_bredr": "Bluetooth BR/EDR",
+            "bluetooth_ble": "Bluetooth BLE",
+            "rtl433": "RTL433 Device",
+            "zwave": "Z-Wave Device",
+            "rtladsb": "ADSB Aircraft",
+            "rtlamr": "AMR Meter",
+            "meter": "Meter Device",
+            "sensor": "Sensor Device",
+            "switch": "Switch Device",
+            "802.15.4": "802.15.4/Zigbee",
+            "active": "Active Device",
+            "unknown": "Unknown"
+        }
+
+        # Default device type colors
+        self.default_device_colors = {
+            "wifi_ap": "#90EE90",
+            "wifi_adhoc": "#98FB98",
+            "wifi_client": "#FFDAB9",
+            "wifi_bridged": "#87CEEB",
+            "wifi_wds": "#B0C4DE",
+            "wpa_handshake": "#FFD700",
+            "bluetooth": "#DDA0DD",
+            "bluetooth_bredr": "#DA70D6",
+            "bluetooth_ble": "#EE82EE",
+            "rtl433": "#F0E68C",
+            "zwave": "#20B2AA",
+            "rtladsb": "#87CEFA",
+            "rtlamr": "#FFA07A",
+            "meter": "#FFE4B5",
+            "sensor": "#E6E6FA",
+            "switch": "#F5DEB3",
+            "802.15.4": "#98D8C8",
+            "active": "#00FF7F",
+            "unknown": "#D3D3D3"
+        }
+
+        # Ensure device_type_colors exists in config
+        if "device_type_colors" not in self.config:
+            self.config["device_type_colors"] = self.default_device_colors.copy()
 
         row = 0
         self.color_buttons = {}
-        for network_type, default_color in self.config["network_type_colors"].items():
+        for device_type, default_color in self.config["device_type_colors"].items():
             # Label
-            label = Gtk.Label(label=network_type.capitalize() + ":")
+            display_name = device_type_display_names.get(device_type, device_type.replace("_", " ").title())
+            label = Gtk.Label(label=display_name + ":")
             label.set_property("xalign", 0)
             grid.attach(label, 0, row, 1, 1)
 
             # Color button
             color = Gdk.RGBA()
-            color.parse(default_color)
+            current_color = self.config["device_type_colors"].get(device_type, default_color)
+            color.parse(current_color)
             color_button = Gtk.ColorButton()
             color_button.set_rgba(color)
-            color_button.connect("color-set", self.on_color_changed, network_type)
+            color_button.connect("color-set", self.on_device_color_changed, device_type)
             grid.attach(color_button, 1, row, 1, 1)
-            self.color_buttons[network_type] = color_button
+            self.color_buttons[device_type] = color_button
 
             row += 1
 
         # Reset to defaults button
         reset_button = Gtk.Button(label="Reset to Defaults")
-        reset_button.connect("clicked", self.on_reset_colors)
+        reset_button.connect("clicked", self.on_reset_device_colors)
         page.pack_start(reset_button, False, False, 0)
 
     def on_color_changed(self, widget, network_type):
@@ -374,6 +421,36 @@ class ConfigWindow:
                 color = Gdk.RGBA()
                 color.parse(color_hex)
                 self.color_buttons[network_type].set_rgba(color)
+
+        # Refresh the network list
+        if hasattr(self.main_window, 'network_list'):
+            for mac in list(self.main_window.network_list.network_iter.keys()):
+                self.main_window.network_list.remove_network(mac)
+                self.main_window.network_list.add_network(mac)
+
+    def on_device_color_changed(self, widget, device_type):
+        """Handle color change for a device type"""
+        rgba = widget.get_rgba()
+        color_hex = "#{:02x}{:02x}{:02x}".format(
+            int(rgba.red * 255),
+            int(rgba.green * 255),
+            int(rgba.blue * 255)
+        )
+        self.config["device_type_colors"][device_type] = color_hex
+        # Refresh the network list to apply new colors
+        if hasattr(self.main_window, 'network_list'):
+            for mac in list(self.main_window.network_list.network_iter.keys()):
+                self.main_window.network_list.remove_network(mac)
+                self.main_window.network_list.add_network(mac)
+
+    def on_reset_device_colors(self, widget):
+        """Reset all device colors to defaults"""
+        for device_type, color_hex in self.default_device_colors.items():
+            self.config["device_type_colors"][device_type] = color_hex
+            if device_type in self.color_buttons:
+                color = Gdk.RGBA()
+                color.parse(color_hex)
+                self.color_buttons[device_type].set_rgba(color)
 
         # Refresh the network list
         if hasattr(self.main_window, 'network_list'):

@@ -16,7 +16,7 @@ class NetworkList:
         self.networks = networks
         self.config = config
         self.value_cache = {}
-        for key in ('time', 'crypt', 'server', 'type', 'channel', 'signal', 'ssid'):
+        for key in ('time', 'crypt', 'server', 'type', 'phy', 'channel', 'signal', 'ssid'):
             self.value_cache[key] = {}
 
         self.networks.notify_add_list["network_list"] = self.add_network
@@ -27,7 +27,7 @@ class NetworkList:
         self.treeview = Gtk.TreeView()
         num = 0
         self.enabled_columns = {}
-        self.columns = ("BSSID", "Type", "SSID", "Ch", "Crypt",
+        self.columns = ("BSSID", "Type", "PHY", "SSID", "Ch", "Crypt",
                         "First Seen", "Last Seen", "Latitude", "Longitude",
                         "Signal dbm", "Comment", "Servers")
         self.available_columns = {}
@@ -50,9 +50,9 @@ class NetworkList:
             tvcolumn.set_resizable(True)
             tvcolumn.set_reorderable(True)
             if column == "Signal dbm":
-                tvcolumn.add_attribute(renderer, "value", 12)
+                tvcolumn.add_attribute(renderer, "value", 13)
             # Add background color to all columns
-            tvcolumn.add_attribute(renderer, "cell-background", 13)
+            tvcolumn.add_attribute(renderer, "cell-background", 14)
             num += 1
 
             self.treeview.insert_column(tvcolumn, 0)  # the button only gets created when the column is inserted
@@ -72,18 +72,19 @@ class NetworkList:
         self.store = Gtk.ListStore(
             GObject.TYPE_STRING,  # 0: mac
             GObject.TYPE_STRING,  # 1: type
-            GObject.TYPE_STRING,  # 2: ssid
-            GObject.TYPE_INT,     # 3: channel
-            GObject.TYPE_STRING,  # 4: cryptset
-            GObject.TYPE_STRING,  # 5: firsttime
-            GObject.TYPE_STRING,  # 6: lasttime
-            GObject.TYPE_FLOAT,   # 7: lat
-            GObject.TYPE_FLOAT,   # 8: lon
-            GObject.TYPE_INT,     # 9: signal dbm
-            GObject.TYPE_STRING,  # 10: comment
-            GObject.TYPE_STRING,  # 11: servers
-            GObject.TYPE_INT,     # 12: signal dbm + 100 (progressbar)
-            GObject.TYPE_STRING,  # 13: background color
+            GObject.TYPE_STRING,  # 2: phy
+            GObject.TYPE_STRING,  # 3: ssid
+            GObject.TYPE_INT,     # 4: channel
+            GObject.TYPE_STRING,  # 5: cryptset
+            GObject.TYPE_STRING,  # 6: firsttime
+            GObject.TYPE_STRING,  # 7: lasttime
+            GObject.TYPE_FLOAT,   # 8: lat
+            GObject.TYPE_FLOAT,   # 9: lon
+            GObject.TYPE_INT,     # 10: signal dbm
+            GObject.TYPE_STRING,  # 11: comment
+            GObject.TYPE_STRING,  # 12: servers
+            GObject.TYPE_INT,     # 13: signal dbm + 100 (progressbar)
+            GObject.TYPE_STRING,  # 14: background color
         )
         self.treeview.set_model(self.store)
 
@@ -123,6 +124,13 @@ class NetworkList:
         self.treeview_click_event = None
 
     def add_column(self, column):
+        # Skip columns that don't exist (handles config/code version mismatch)
+        if column not in self.available_columns:
+            # Remove from config if present
+            if column in self.config["network_list_columns"]:
+                self.config["network_list_columns"].remove(column)
+            return
+
         if column not in self.config["network_list_columns"]:
             # Position the column next to its original neighbor column as defined in self.columns.
             # If that column is not enabled, go further to the left.
@@ -243,6 +251,23 @@ class NetworkList:
             self.value_cache['type'][value] = network_type
         return network_type
 
+    def prepare_network_phy(self, value):
+        """Prepare PHY type for display"""
+        # Map Kismet PHY names to user-friendly display names
+        phy_display_names = {
+            "IEEE802.11": "Wi-Fi",
+            "Wi-Fi": "Wi-Fi",
+            "Bluetooth": "Bluetooth",
+            "BTLE": "BT LE",
+            "RTL433": "RTL433",
+            "ADSB": "ADSB",
+            "Z-Wave": "Z-Wave",
+            "METER": "Meter",
+            "802.15.4": "802.15.4",
+        }
+        display_value = phy_display_names.get(value, value)
+        return GObject.Value(GObject.TYPE_STRING, display_value)
+
     def prepare_network_signal(self, value):
         try:
             return self.value_cache['signal'][value]
@@ -310,15 +335,31 @@ class NetworkList:
         else:
             comment = network['comment']
 
-        # Get background color based on network type
-        network_type = network["type"].lower()
-        if "network_type_colors" in self.config and network_type in self.config["network_type_colors"]:
-            bg_color = self.config["network_type_colors"][network_type]
-        else:
-            bg_color = None  # Use default background
+        # Get background color - check OUI highlights first, then network type
+        bg_color = None
+
+        # Check custom OUI highlights (takes priority)
+        if "custom_oui_highlights" in self.config:
+            mac_upper = mac.upper().replace("-", ":")
+            for oui_id, oui_data in self.config["custom_oui_highlights"].items():
+                if oui_data.get("enabled", False):
+                    for oui_prefix in oui_data.get("ouis", []):
+                        oui_normalized = oui_prefix.upper().replace("-", ":")
+                        if mac_upper.startswith(oui_normalized):
+                            bg_color = oui_data.get("color")
+                            break
+                    if bg_color:
+                        break
+
+        # Fall back to network type color if no OUI match
+        if bg_color is None:
+            network_type = network["type"].lower()
+            if "network_type_colors" in self.config and network_type in self.config["network_type_colors"]:
+                bg_color = self.config["network_type_colors"][network_type]
 
         line = [mac,
                 self.prepare_network_type(network["type"]),
+                self.prepare_network_phy(network.get("phy", "IEEE802.11")),
                 self.prepare_network_ssid(network["ssid"]),
                 self.prepare_network_channel(network["channel"]),
                 self.prepare_network_crypt(network["crypt"]),

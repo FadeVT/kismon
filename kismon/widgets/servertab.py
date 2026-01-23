@@ -324,55 +324,94 @@ class ServerTab:
 
     def on_server_edit(self, widget):
         self.control_popover.hide()
-        dialog = Gtk.Dialog(title="Edit server")
+        dialog = Gtk.Dialog(title="Edit Server Connection")
         dialog.set_transient_for(self.window)
-        box = dialog.get_content_area()
-        row = 0
-        table = Gtk.Table(n_rows=4, n_columns=2)
+        dialog.set_default_size(640, 360)  # 16:9 aspect ratio
 
-        label = Gtk.Label("URI: ")
-        table.attach(label, 0, 1, row, row + 1)
+        box = dialog.get_content_area()
+        box.set_spacing(10)
+        box.set_margin_start(15)
+        box.set_margin_end(15)
+        box.set_margin_top(15)
+        box.set_margin_bottom(10)
+
+        # Server Name
+        name_frame = Gtk.Frame(label="Server Identity")
+        box.pack_start(name_frame, False, False, 0)
+        name_box = Gtk.HBox(spacing=10)
+        name_box.set_margin_start(10)
+        name_box.set_margin_end(10)
+        name_box.set_margin_top(10)
+        name_box.set_margin_bottom(10)
+        name_frame.add(name_box)
+
+        name_label = Gtk.Label(label="Name:")
+        name_label.set_property("xalign", 0)
+        name_box.pack_start(name_label, False, False, 0)
+
+        name_entry = Gtk.Entry()
+        name_entry.set_placeholder_text("Server %d" % (self.server_id + 1))
+        current_name = self.config["servers"][self.server_id].get('name', '')
+        if current_name:
+            name_entry.set_text(current_name)
+        name_box.pack_start(name_entry, True, True, 0)
+
+        # Connection Settings
+        conn_frame = Gtk.Frame(label="Connection Settings")
+        box.pack_start(conn_frame, False, False, 0)
+        conn_grid = Gtk.Grid()
+        conn_grid.set_row_spacing(10)
+        conn_grid.set_column_spacing(10)
+        conn_grid.set_margin_start(10)
+        conn_grid.set_margin_end(10)
+        conn_grid.set_margin_top(10)
+        conn_grid.set_margin_bottom(10)
+        conn_frame.add(conn_grid)
+
+        # URI
+        uri_label = Gtk.Label(label="URI:")
+        uri_label.set_property("xalign", 0)
+        conn_grid.attach(uri_label, 0, 0, 1, 1)
 
         uri_entry = Gtk.Entry()
+        uri_entry.set_hexpand(True)
         uri_entry.set_text(self.config["servers"][self.server_id]['uri'])
-        table.attach(uri_entry, 1, 2, row, row + 1)
-        row += 1
+        conn_grid.attach(uri_entry, 1, 0, 1, 1)
 
-        label = Gtk.Label()
-        label.set_markup("<b>Username</b>: ")
-
-        table.attach(label, 0, 1, row, row + 1)
+        # Username
+        username_label = Gtk.Label(label="Username:")
+        username_label.set_property("xalign", 0)
+        conn_grid.attach(username_label, 0, 1, 1, 1)
 
         username_entry = Gtk.Entry()
+        username_entry.set_hexpand(True)
         username_entry.set_placeholder_text("Default: kismet")
         current_username = self.config["servers"][self.server_id]['username']
         if current_username == "":
             current_username = "kismet"
         username_entry.set_text(current_username)
-        table.attach(username_entry, 1, 2, row, row + 1)
+        conn_grid.attach(username_entry, 1, 1, 1, 1)
 
-        row += 1
-
-        label = Gtk.Label()
-        label.set_markup("<b>Password*</b>: ")
-
-        table.attach(label, 0, 1, row, row + 1)
+        # Password
+        password_label = Gtk.Label(label="Password:")
+        password_label.set_property("xalign", 0)
+        conn_grid.attach(password_label, 0, 2, 1, 1)
 
         password_entry = Gtk.Entry()
+        password_entry.set_hexpand(True)
         password_entry.set_visibility(False)
-        password_entry.set_placeholder_text("Password")
+        password_entry.set_placeholder_text("Required - see kismet_httpd.conf")
         password_entry.set_text(self.config["servers"][self.server_id]['password'])
-        table.attach(password_entry, 1, 2, row, row + 1)
-        row += 1
+        conn_grid.attach(password_entry, 1, 2, 1, 1)
 
-        label = Gtk.Label()
-        label.set_markup("<b>* Required, see kismet_httpd.conf</b>")
-        table.attach(label, 0, 2, row, row + 1)
-        row += 1
+        # Info label
+        info_label = Gtk.Label()
+        info_label.set_markup("<small><i>Password is required for Kismet server authentication</i></small>")
+        info_label.set_property("xalign", 0)
+        box.pack_start(info_label, False, False, 0)
 
-        box.add(table)
-        dialog.add_button('gtk-cancel', 0)
-        dialog.add_button('gtk-connect', 1)
+        dialog.add_button('Cancel', 0)
+        dialog.add_button('Save', 1)
 
         dialog.show_all()
         response = dialog.run()
@@ -380,21 +419,24 @@ class ServerTab:
             self.logger.info("dialog canceled (%s)" % response)
             dialog.destroy()
             return False
+
+        name = name_entry.get_text()
         uri = uri_entry.get_text()
         username = username_entry.get_text()
         password = password_entry.get_text()
         dialog.destroy()
 
+        self.config['servers'][self.server_id]['name'] = name
         self.config['servers'][self.server_id]['uri'] = uri
         self.config['servers'][self.server_id]['username'] = username
         self.config['servers'][self.server_id]['password'] = password
         self.client_threads[self.server_id].client.credentials = (username, password)
-        self.set_active(False)
-        self.set_active(True)
         self.info_table['uri'].set_text(uri)
-        self.update_info_table(devices=0)
-        self.update_gps_table(lat='', lon='', fix='')
-        self.sources = {}
+
+        # Update status bar with new server name
+        if hasattr(self.window, 'kismon_statusbar'):
+            self.window.kismon_statusbar.update_server_name(self.server_id, name)
+
         return True
 
     def on_server_connect(self, widget, force_connect=False):

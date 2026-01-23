@@ -89,13 +89,23 @@ REGIONS = {
 
 
 class MapDownloadWindow:
-    def __init__(self, map_obj):
+    def __init__(self, map_obj, config=None):
         self.map = map_obj
+        self.config = config
         self.gtkwin = Gtk.Window()
         self.gtkwin.set_position(Gtk.WindowPosition.CENTER)
         self.gtkwin.connect("destroy", self.on_destroy)
-        self.gtkwin.set_size_request(600, 500)
+        self.gtkwin.set_default_size(960, 540)  # 16:9 aspect ratio
         self.gtkwin.set_title("Download Map Tiles")
+
+        # Initialize config section for map downloads if not exists
+        if self.config is not None:
+            if 'map_downloads' not in self.config:
+                self.config['map_downloads'] = {
+                    'last_country': '',
+                    'last_region': '',
+                    'history': []
+                }
 
         vbox = Gtk.VBox(spacing=10)
         vbox.set_property('margin', 10)
@@ -121,6 +131,11 @@ class MapDownloadWindow:
         current_page = self.create_current_view_page()
         notebook.append_page(current_page)
         notebook.set_tab_label_text(current_page, "Current View")
+
+        # Tab 3: Download History
+        history_page = self.create_history_page()
+        notebook.append_page(history_page)
+        notebook.set_tab_label_text(history_page, "Downloaded Regions")
 
         # Zoom levels (common to both)
         zoom_frame = Gtk.Frame()
@@ -198,9 +213,20 @@ class MapDownloadWindow:
         hbox.pack_start(label, False, False, 0)
 
         self.country_combo = Gtk.ComboBoxText()
-        for country in sorted(REGIONS.keys()):
+        countries = sorted(REGIONS.keys())
+        for country in countries:
             self.country_combo.append_text(country)
-        self.country_combo.set_active(0)
+
+        # Restore last selected country or default to first
+        last_country = ''
+        if self.config and 'map_downloads' in self.config:
+            last_country = self.config['map_downloads'].get('last_country', '')
+
+        if last_country and last_country in countries:
+            self.country_combo.set_active(countries.index(last_country))
+        else:
+            self.country_combo.set_active(0)
+
         self.country_combo.connect("changed", self.on_country_changed)
         hbox.pack_start(self.country_combo, True, True, 0)
 
@@ -220,6 +246,15 @@ class MapDownloadWindow:
         # Now connect the signal and populate regions
         self.region_combo.connect("changed", self.on_region_changed)
         self.on_country_changed(self.country_combo)
+
+        # Restore last selected region after populating
+        if self.config and 'map_downloads' in self.config:
+            last_region = self.config['map_downloads'].get('last_region', '')
+            country = self.country_combo.get_active_text()
+            if country and last_region and last_region in REGIONS.get(country, {}):
+                regions = sorted(REGIONS[country].keys())
+                if last_region in regions:
+                    self.region_combo.set_active(regions.index(last_region))
 
         return vbox
 
@@ -249,6 +284,106 @@ class MapDownloadWindow:
         self.on_refresh_current_view(None)
 
         return vbox
+
+    def create_history_page(self):
+        """Create the download history page"""
+        vbox = Gtk.VBox(spacing=10)
+        vbox.set_property('margin', 10)
+
+        label = Gtk.Label()
+        label.set_markup("<b>Previously Downloaded Regions</b>\n"
+                        "This list shows regions you've downloaded for offline use.")
+        label.set_line_wrap(True)
+        label.set_property("xalign", 0)
+        vbox.pack_start(label, False, False, 0)
+
+        # Create list store for history: Region, Country, Zoom Range, Date
+        self.history_store = Gtk.ListStore(str, str, str, str)
+        self._populate_history()
+
+        # TreeView
+        tree = Gtk.TreeView(model=self.history_store)
+        tree.set_headers_visible(True)
+
+        renderer = Gtk.CellRendererText()
+        col_region = Gtk.TreeViewColumn("Region", renderer, text=0)
+        col_region.set_expand(True)
+        tree.append_column(col_region)
+
+        col_country = Gtk.TreeViewColumn("Country", renderer, text=1)
+        tree.append_column(col_country)
+
+        col_zoom = Gtk.TreeViewColumn("Zoom Levels", renderer, text=2)
+        tree.append_column(col_zoom)
+
+        col_date = Gtk.TreeViewColumn("Downloaded", renderer, text=3)
+        tree.append_column(col_date)
+
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(tree)
+        vbox.pack_start(scroll, True, True, 0)
+
+        # Buttons
+        btn_box = Gtk.HBox(spacing=5)
+        vbox.pack_start(btn_box, False, False, 0)
+
+        clear_btn = Gtk.Button(label="Clear History")
+        clear_btn.connect("clicked", self.on_clear_history)
+        btn_box.pack_start(clear_btn, False, False, 0)
+
+        return vbox
+
+    def _populate_history(self):
+        """Populate the history list from config"""
+        self.history_store.clear()
+        if self.config and 'map_downloads' in self.config:
+            history = self.config['map_downloads'].get('history', [])
+            for entry in history:
+                self.history_store.append([
+                    entry.get('region', 'Custom Area'),
+                    entry.get('country', ''),
+                    entry.get('zoom', ''),
+                    entry.get('date', '')
+                ])
+
+    def on_clear_history(self, widget):
+        """Clear the download history"""
+        if self.config and 'map_downloads' in self.config:
+            self.config['map_downloads']['history'] = []
+        self.history_store.clear()
+
+    def _add_to_history(self, region, country, zoom_start, zoom_end):
+        """Add a download to history"""
+        if self.config is None:
+            return
+
+        import datetime
+        entry = {
+            'region': region,
+            'country': country,
+            'zoom': f"{zoom_start}-{zoom_end}",
+            'date': datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        }
+
+        # Add to config
+        if 'map_downloads' not in self.config:
+            self.config['map_downloads'] = {'last_country': '', 'last_region': '', 'history': []}
+
+        # Check if this region already exists in history, update it instead of adding duplicate
+        history = self.config['map_downloads']['history']
+        for i, h in enumerate(history):
+            if h.get('region') == region and h.get('country') == country:
+                history[i] = entry
+                self._populate_history()
+                return
+
+        # Add new entry (keep last 20)
+        history.insert(0, entry)
+        if len(history) > 20:
+            history.pop()
+
+        self._populate_history()
 
     def on_country_changed(self, combo):
         """Update region list when country changes"""
@@ -309,6 +444,9 @@ class MapDownloadWindow:
             notebook = widget.get_parent().get_parent().get_children()[1]
             current_page = notebook.get_current_page()
 
+            country = ''
+            region = ''
+
             if current_page == 0:  # Predefined region
                 country = self.country_combo.get_active_text()
                 region = self.region_combo.get_active_text()
@@ -317,10 +455,15 @@ class MapDownloadWindow:
                     self.show_error("Please select a country and region")
                     return
 
+                # Save last selection to config
+                if self.config and 'map_downloads' in self.config:
+                    self.config['map_downloads']['last_country'] = country
+                    self.config['map_downloads']['last_region'] = region
+
                 bounds = REGIONS[country][region]
                 lat1, lon1, lat2, lon2 = bounds
 
-            else:  # Current view
+            elif current_page == 1:  # Current view
                 # get_bbox() returns two points: (point1, point2)
                 import math
                 bbox = self.map.osm.get_bbox()
@@ -336,6 +479,13 @@ class MapDownloadWindow:
                 lat2 = min(lat_pt1, lat_pt2)  # south
                 lon1 = min(lon_pt1, lon_pt2)  # west
                 lon2 = max(lon_pt1, lon_pt2)  # east
+
+                region = "Current View"
+                country = ""
+
+            else:  # History tab - don't download from here
+                self.show_error("Please select the 'Predefined Regions' or 'Current View' tab to download.")
+                return
 
             zoom_start = int(self.zoom_start_spin.get_value())
             zoom_end = int(self.zoom_end_spin.get_value())
@@ -366,6 +516,8 @@ class MapDownloadWindow:
                 self.progress_bar.set_text("Download complete!")
                 self.progress_bar.set_fraction(1.0)
                 self.show_info("Map tiles downloaded successfully!")
+                # Add to download history
+                self._add_to_history(region, country, zoom_start, zoom_end)
             else:
                 self.progress_bar.set_text("Download failed")
                 self.show_error("Failed to download map tiles. Check the logs for details.")

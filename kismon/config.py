@@ -89,6 +89,15 @@ class Config:
                 "wpa2": True,
                 "other": True,
             },
+            "filter_phy": {
+                "wifi": True,
+                "bluetooth": True,
+                "rtl433": True,
+                "adsb": True,
+                "zwave": True,
+                "meter": True,
+                "802154": True,
+            },
             "filter_regexpr": {
                 "ssid": "",
                 "bssid": "",
@@ -101,6 +110,61 @@ class Config:
                 "data": "#DDA0DD",            # Plum
                 "unknown": "#D3D3D3",         # Light gray
                 "client": "#FFDAB9"           # Peach
+            },
+            "device_type_colors": {
+                # WiFi types
+                "wifi_ap": "#90EE90",           # Light green
+                "wifi_adhoc": "#98FB98",        # Pale green
+                "wifi_client": "#FFDAB9",       # Peach
+                "wifi_bridged": "#87CEEB",      # Sky blue
+                "wifi_wds": "#B0C4DE",          # Light steel blue
+                "wpa_handshake": "#FFD700",     # Gold
+                # Bluetooth types
+                "bluetooth": "#DDA0DD",         # Plum
+                "bluetooth_bredr": "#DA70D6",   # Orchid
+                "bluetooth_ble": "#EE82EE",     # Violet
+                # Other device types
+                "rtl433": "#F0E68C",            # Khaki
+                "zwave": "#20B2AA",             # Light sea green
+                "rtladsb": "#87CEFA",           # Light sky blue
+                "rtlamr": "#FFA07A",            # Light salmon
+                "meter": "#FFE4B5",             # Moccasin
+                "sensor": "#E6E6FA",            # Lavender
+                "switch": "#F5DEB3",            # Wheat
+                "802.15.4": "#98D8C8",          # Mint
+                # Status-based
+                "active": "#00FF7F",            # Spring green
+                "unknown": "#D3D3D3"            # Light gray
+            },
+            "device_group_colors": {
+                "wifi": "#90EE90",
+                "bluetooth": "#DDA0DD",
+                "rtlsdr": "#F0E68C",
+                "other": "#20B2AA",
+                "status": "#00FF7F"
+            },
+            "device_group_enabled": {
+                "wifi": False,
+                "bluetooth": False,
+                "rtlsdr": False,
+                "other": False,
+                "status": False
+            },
+            "custom_oui_highlights": {
+                # Custom OUI-based device highlighting
+                # Each entry: "id": {"name": "Display Name", "ouis": ["XX:XX:XX"], "color": "#RRGGBB", "enabled": True}
+                "body_cameras": {
+                    "name": "Body Worn Cameras",
+                    "ouis": ["00:40:8C", "AC:CC:8E", "B8:A4:4F", "E8:27:25"],  # Axis Communications
+                    "color": "#FFB3B3",
+                    "enabled": False
+                },
+                "motorola_police": {
+                    "name": "Motorola Police Devices",
+                    "ouis": ["00:14:9A", "00:19:2C", "00:1A:77", "00:1C:53"],  # Motorola Solutions
+                    "color": "#FFCCCC",
+                    "enabled": False
+                }
             }
         }
 
