@@ -30,10 +30,14 @@ def check_for_updates():
         response.raise_for_status()
         data = response.json()
 
-        latest = data['tag_name'].lstrip('v')
+        latest = data['tag_name'].lstrip('vV')
         current = get_version()
 
-        has_update = latest != current
+        # Compare versions properly (handles 1.0.3 vs 1.0.10, etc.)
+        def parse_version(v):
+            return tuple(int(x) for x in v.split('.') if x.isdigit())
+
+        has_update = parse_version(latest) > parse_version(current)
         release_url = data['html_url']
 
         # Find Windows installer asset (.exe file)
