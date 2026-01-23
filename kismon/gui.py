@@ -275,6 +275,10 @@ class MainWindow(TemplateWindow):
         about.connect("activate", self.on_about_dialog)
         help_menu.append(about)
 
+        check_updates = Gtk.MenuItem.new_with_mnemonic('Check for _Updates')
+        check_updates.connect("activate", self.on_check_updates)
+        help_menu.append(check_updates)
+
         menubar.append(help_menuitem)
         help_menuitem.show()
 
@@ -453,6 +457,120 @@ class MainWindow(TemplateWindow):
         dialog.set_copyright("(c) 2010-2019 Patrick Salecker")
         dialog.run()
         dialog.destroy()
+
+    def on_check_updates(self, widget):
+        has_update, latest, release_url, installer_url, error = utils.check_for_updates()
+
+        if error:
+            dialog = Gtk.MessageDialog(
+                transient_for=self.gtkwin,
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.OK,
+                text="Update Check Failed"
+            )
+            dialog.format_secondary_text(str(error))
+            dialog.run()
+            dialog.destroy()
+            return
+
+        if not has_update:
+            dialog = Gtk.MessageDialog(
+                transient_for=self.gtkwin,
+                message_type=Gtk.MessageType.INFO,
+                buttons=Gtk.ButtonsType.OK,
+                text="You're up to date!"
+            )
+            dialog.format_secondary_text(
+                "Version %s is the latest version." % utils.get_version()
+            )
+            dialog.run()
+            dialog.destroy()
+            return
+
+        # Update available - ask user if they want to install
+        if installer_url:
+            dialog = Gtk.MessageDialog(
+                transient_for=self.gtkwin,
+                message_type=Gtk.MessageType.QUESTION,
+                buttons=Gtk.ButtonsType.YES_NO,
+                text="Update Available: v%s" % latest
+            )
+            dialog.format_secondary_text(
+                "Current version: v%s\n\nWould you like to download and install the update now?" % utils.get_version()
+            )
+            response = dialog.run()
+            dialog.destroy()
+
+            if response == Gtk.ResponseType.YES:
+                self._download_and_install_update(installer_url)
+        else:
+            # No installer found, just show the release URL
+            dialog = Gtk.MessageDialog(
+                transient_for=self.gtkwin,
+                message_type=Gtk.MessageType.INFO,
+                buttons=Gtk.ButtonsType.OK,
+                text="Update Available: v%s" % latest
+            )
+            dialog.format_secondary_text(
+                "Current version: v%s\n\nNo installer found. Please download manually:\n%s" % (utils.get_version(), release_url)
+            )
+            dialog.run()
+            dialog.destroy()
+
+    def _download_and_install_update(self, installer_url):
+        """Download and install update with progress dialog."""
+        # Create progress dialog
+        progress_dialog = Gtk.Dialog(
+            title="Downloading Update",
+            transient_for=self.gtkwin,
+            modal=True
+        )
+        progress_dialog.set_default_size(300, 100)
+
+        content = progress_dialog.get_content_area()
+        label = Gtk.Label(label="Downloading update...")
+        label.set_margin_top(10)
+        label.set_margin_bottom(5)
+        content.add(label)
+
+        progress_bar = Gtk.ProgressBar()
+        progress_bar.set_margin_start(20)
+        progress_bar.set_margin_end(20)
+        progress_bar.set_margin_bottom(10)
+        content.add(progress_bar)
+
+        progress_dialog.show_all()
+
+        def update_progress(downloaded, total):
+            fraction = downloaded / total if total else 0
+            GLib.idle_add(progress_bar.set_fraction, fraction)
+            GLib.idle_add(label.set_text, "Downloading: %d%%" % int(fraction * 100))
+
+        def do_download():
+            success, error = utils.download_and_install_update(installer_url, update_progress)
+            GLib.idle_add(on_download_complete, success, error)
+
+        def on_download_complete(success, error):
+            progress_dialog.destroy()
+            if success:
+                # Close the application to let installer run
+                Gtk.main_quit()
+            else:
+                error_dialog = Gtk.MessageDialog(
+                    transient_for=self.gtkwin,
+                    message_type=Gtk.MessageType.ERROR,
+                    buttons=Gtk.ButtonsType.OK,
+                    text="Update Failed"
+                )
+                error_dialog.format_secondary_text(str(error))
+                error_dialog.run()
+                error_dialog.destroy()
+
+        # Run download in background thread
+        import threading
+        thread = threading.Thread(target=do_download)
+        thread.daemon = True
+        thread.start()
 
     def on_window_state(self, window, event):
         if event.new_window_state == Gdk.WindowState.MAXIMIZED:
