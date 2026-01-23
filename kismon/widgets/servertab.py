@@ -410,6 +410,21 @@ class ServerTab:
         info_label.set_property("xalign", 0)
         box.pack_start(info_label, False, False, 0)
 
+        # Options frame
+        options_frame = Gtk.Frame(label="Options")
+        box.pack_start(options_frame, False, False, 0)
+        options_box = Gtk.VBox(spacing=5)
+        options_box.set_margin_start(10)
+        options_box.set_margin_end(10)
+        options_box.set_margin_top(10)
+        options_box.set_margin_bottom(10)
+        options_frame.add(options_box)
+
+        # Connect on startup checkbox
+        connect_on_startup_check = Gtk.CheckButton(label="Connect automatically on startup")
+        connect_on_startup_check.set_active(self.config["servers"][self.server_id].get('connect', False))
+        options_box.pack_start(connect_on_startup_check, False, False, 0)
+
         dialog.add_button('Cancel', 0)
         dialog.add_button('Save', 1)
 
@@ -424,12 +439,14 @@ class ServerTab:
         uri = uri_entry.get_text()
         username = username_entry.get_text()
         password = password_entry.get_text()
+        connect_on_startup = connect_on_startup_check.get_active()
         dialog.destroy()
 
         self.config['servers'][self.server_id]['name'] = name
         self.config['servers'][self.server_id]['uri'] = uri
         self.config['servers'][self.server_id]['username'] = username
         self.config['servers'][self.server_id]['password'] = password
+        self.config['servers'][self.server_id]['connect'] = connect_on_startup
         self.client_threads[self.server_id].client.credentials = (username, password)
         self.info_table['uri'].set_text(uri)
 

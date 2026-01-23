@@ -141,6 +141,7 @@ class MainWindow(TemplateWindow):
                          (menubar_widget.get_visible(), menubar_widget.get_allocated_height()))
 
         self.apply_config()
+        self.auto_connect_servers()
 
     def apply_config(self):
         if self.map is None:
@@ -151,6 +152,15 @@ class MainWindow(TemplateWindow):
             self.on_map_window(override=True)
         else:
             self.on_map_hide(None)
+
+    def auto_connect_servers(self):
+        """Automatically connect to servers that have 'connect on startup' enabled."""
+        for server_id, server_config in enumerate(self.config["servers"]):
+            if server_config.get('connect', False):
+                self.logger.info("Auto-connecting to server %d (%s)" % (
+                    server_id + 1, server_config.get('name', server_config['uri'])))
+                if server_id in self.server_tabs:
+                    self.server_tabs[server_id].set_active(True)
 
     def on_destroy(self, widget):
         self.logger.debug("Window destroyed")
