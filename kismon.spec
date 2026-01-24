@@ -16,20 +16,9 @@ MSYS2_BIN = os.path.join(MSYS2_ROOT, 'bin')
 MSYS2_LIB = os.path.join(MSYS2_ROOT, 'lib')
 MSYS2_SHARE = os.path.join(MSYS2_ROOT, 'share')
 
-# Add MSYS2 to PATH
+# Add MSYS2 to PATH for DLL resolution during build
 if os.path.exists(MSYS2_BIN):
     os.environ['PATH'] = MSYS2_BIN + os.pathsep + os.environ.get('PATH', '')
-
-# Add MSYS2 Python site-packages to sys.path for gi module discovery
-import sys
-msys2_site_packages = os.path.join(MSYS2_LIB, 'python3.13', 'site-packages')
-if os.path.exists(msys2_site_packages) and msys2_site_packages not in sys.path:
-    sys.path.insert(0, msys2_site_packages)
-
-# Set GI_TYPELIB_PATH for analysis phase
-gi_typelib_path = os.path.join(MSYS2_LIB, 'girepository-1.0')
-if os.path.exists(gi_typelib_path):
-    os.environ['GI_TYPELIB_PATH'] = gi_typelib_path
 
 # Collect GTK and related DLLs
 def collect_dlls():

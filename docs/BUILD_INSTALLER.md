@@ -39,8 +39,16 @@ cd "/c/Users/zx6r1/OneDrive/Documents/Visual Studio Projects/Kismon"
 
 ### One-Command Build (Recommended)
 
+**IMPORTANT**: You MUST use MSYS2's Python, not Windows Python! If you have both installed, the wrong Python may be used.
+
 ```bash
-python build_windows_installer.py
+# Use the shell script (recommended - ensures correct Python)
+./build_msys2.sh
+```
+
+Or use the Python script explicitly with MSYS2's Python:
+```bash
+/mingw64/bin/python build_windows_installer.py
 ```
 
 This will:
@@ -67,16 +75,20 @@ python build_windows_installer.py --portable-only
 
 If you prefer to build step-by-step:
 
-### Step 1: Install PyInstaller
+### Step 1: Install PyInstaller in MSYS2 Python
+
+**CRITICAL**: Install PyInstaller in MSYS2's Python, not Windows Python!
 
 ```bash
-pip install pyinstaller
+# Use MSYS2's pip explicitly
+/mingw64/bin/pip install pyinstaller
 ```
 
 ### Step 2: Build Executable
 
 ```bash
-pyinstaller --clean --noconfirm kismon.spec
+# Use MSYS2's Python explicitly
+/mingw64/bin/python -m PyInstaller --clean --noconfirm kismon.spec
 ```
 
 This creates `dist/kismon/` folder with:
@@ -177,6 +189,20 @@ datas=[
 ```
 
 ## Troubleshooting
+
+### Issue: "cannot import name '_gi' from 'gi'" or circular import error
+**Cause**: Using Windows Python instead of MSYS2 Python
+**Solution**:
+1. The gi module (PyGObject) is compiled for MSYS2's Python version (e.g., 3.13)
+2. Windows Python (e.g., 3.14) cannot use MSYS2's gi module
+3. Use the shell script which explicitly uses MSYS2's Python:
+   ```bash
+   ./build_msys2.sh
+   ```
+4. Or explicitly use MSYS2's Python:
+   ```bash
+   /mingw64/bin/python build_windows_installer.py
+   ```
 
 ### Issue: "No module named 'gi'"
 **Cause**: Not building from MSYS2 MINGW64 environment
@@ -327,19 +353,19 @@ For build issues:
 The complete build process:
 
 ```bash
-# 1. Open MSYS2 MINGW64 terminal
+# 1. Open MSYS2 MINGW64 terminal (from Start Menu)
 # 2. Navigate to project
 cd "/c/Users/zx6r1/OneDrive/Documents/Visual Studio Projects/Kismon"
 
-# 3. Install build tools
-pip install pyinstaller
+# 3. Install build tools in MSYS2 Python (CRITICAL: use /mingw64/bin/pip)
+/mingw64/bin/pip install pyinstaller
 
-# 4. Build everything
-python build_windows_installer.py
+# 4. Build everything (use the shell script for best results)
+./build_msys2.sh
 
 # 5. Find outputs in dist/ folder
 ```
 
-**Time estimate**: First build ~10-15 minutes, subsequent builds ~2-3 minutes
+**IMPORTANT**: The build MUST use MSYS2's Python because the gi module (PyGObject) is compiled for MSYS2's Python version. Using Windows Python will cause import errors.
 
 **Result**: Professional Windows installer that bundles all dependencies!
