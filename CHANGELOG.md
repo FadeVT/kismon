@@ -28,6 +28,11 @@ All notable changes from the original Kismon fork (https://github.com/Kismon/kis
 - Portable ZIP filename includes version (e.g., `Kismon-1.0.5-Portable.zip`)
 - Dynamic version management from single source (`kismon/utils.py`)
 
+### Fixed
+
+- **Default Devices Tab Columns**: Fresh installs and config migrations now properly default to Kismet WebUI-style columns (Name, Type, Encryption, Last Seen, Packets, Signal, Channel, Manufacturer, Clients, Uptime, QBSS Channel Usage)
+- Improved column migration logic to detect outdated configs missing key columns
+
 ---
 
 ## [1.0.3-fork] - 2026-01-23
