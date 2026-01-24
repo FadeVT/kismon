@@ -256,9 +256,12 @@ class Core:
             while len(alerts_queue) > 0:
                 alert = alerts_queue.pop(0)
                 self.main_window.kismon_statusbar.add_alert(server['uri'], alert)
+                self.main_window.alert_list.add_alert(server['uri'], alert)
 
         datasources = thread.get_queue('datasources')
-        if len(datasources) == 0:
+        # datasources starts as {} (dict), becomes a list after first fetch
+        # Only check for "no active interfaces" if we have a list (meaning data was fetched)
+        if isinstance(datasources, list) and len(datasources) == 0:
             # logger.debug("no active datasources")
             if type(self.main_window.server_tabs[server_id].datasources_dialog_answer) == bool:
                 # question was already asked
@@ -279,6 +282,7 @@ class Core:
                 'hop': ds['kismet.datasource.hopping'],
                 'hop_rate': ds['kismet.datasource.hop_rate'],
                 'hop_channels': ds.get('kismet.datasource.hop_channels', []),
+                'hop_offset': ds.get('kismet.datasource.hop_offset', 0),
                 'running': ds['kismet.datasource.running'],
                 'name': ds['kismet.datasource.name'],
                 'uuid': uuid,

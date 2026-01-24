@@ -30,7 +30,10 @@ POSSIBILITY OF SUCH DAMAGE.
 
 import threading
 import time
+import os
 import requests
+
+from kismon import utils
 
 try:
     # since Kismet 2019-05-R1
@@ -76,7 +79,15 @@ class RestClient:
             self.connected = False
             return False
 
-        sessioncache_path = "~/.kismon/kismet-session-%s" % ''.join(e if e.isalnum() else '-' for e in self.uri)
+        config_dir = utils.get_config_dir()
+        # Ensure config directory exists for session cache
+        if not os.path.exists(config_dir):
+            try:
+                os.makedirs(config_dir)
+            except OSError:
+                pass  # Directory may already exist or creation failed
+        session_filename = "kismet-session-%s" % ''.join(e if e.isalnum() else '-' for e in self.uri)
+        sessioncache_path = os.path.join(config_dir, session_filename)
         self.connector = KismetRest.KismetConnector(self.uri, sessioncache_path=sessioncache_path)
         self.authenticate()
         if not self.update_system_status():

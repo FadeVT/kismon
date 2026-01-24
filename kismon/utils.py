@@ -12,7 +12,7 @@ def format_timestamp(timestamp):
 
 
 def get_version():
-    return '1.0.3'
+    return '1.0.5'
 
 
 def check_for_updates():

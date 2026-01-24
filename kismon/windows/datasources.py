@@ -1,4 +1,5 @@
 from gi.repository import Gtk
+from kismon.windows.channel import ChannelWindow
 
 
 class DatasourcesWindow:
@@ -8,7 +9,7 @@ class DatasourcesWindow:
         self.gtkwin.set_modal(True)
         self.gtkwin.set_position(Gtk.WindowPosition.CENTER)
         self.gtkwin.set_title("Manage Datasources")
-        self.gtkwin.set_default_size(700, 500)
+        self.gtkwin.set_default_size(800, 400)
 
         self.client_thread = client_thread
         self.sources = sources or {}
@@ -33,11 +34,17 @@ class DatasourcesWindow:
         active_frame.add(active_vbox)
 
         # Get active datasources from the client
-        active_datasources = {}
+        # Note: datasources is a LIST from Kismet, not a dict
+        active_datasources = []
+        self.datasources_by_uuid = {}  # Store for channel window access
         try:
-            active_datasources = self.client_thread.client.queue.get('datasources', {})
-            if not active_datasources:
-                active_datasources = self.client_thread.client.connector.datasources() or {}
+            ds_queue = self.client_thread.client.queue.get('datasources', [])
+            if isinstance(ds_queue, list) and ds_queue:
+                active_datasources = ds_queue
+            elif not active_datasources:
+                ds_fetch = self.client_thread.client.connector.datasources()
+                if isinstance(ds_fetch, list):
+                    active_datasources = ds_fetch
         except Exception:
             pass
 
@@ -48,7 +55,7 @@ class DatasourcesWindow:
             active_table.set_row_spacing(8)
 
             # Headers
-            headers = ['Name', 'Interface', 'Type', 'Packets', 'Status', 'Actions']
+            headers = ['Name', 'Channel', 'Mode', 'Packets', 'Status', 'Actions']
             for col, title in enumerate(headers):
                 label = Gtk.Label()
                 label.set_markup('<b>%s</b>' % title)
@@ -56,36 +63,53 @@ class DatasourcesWindow:
                 active_table.attach(label, col, 0, 1, 1)
 
             row = 1
-            for uuid, source in active_datasources.items():
+            for source in active_datasources:
+                uuid = source.get('kismet.datasource.uuid', '')
+
+                # Store source data for channel window
+                source_data = {
+                    'name': source.get('kismet.datasource.name', 'Unknown'),
+                    'type': source.get('kismet.datasource.hardware', 'Unknown'),
+                    'packets': source.get('kismet.datasource.num_packets', 0),
+                    'channel': source.get('kismet.datasource.channel', '-'),
+                    'hop': source.get('kismet.datasource.hopping', 0),
+                    'hop_rate': source.get('kismet.datasource.hop_rate', 5),
+                    'hop_channels': source.get('kismet.datasource.hop_channels', []),
+                    'running': source.get('kismet.datasource.running', True),
+                    'uuid': uuid,
+                }
+                self.datasources_by_uuid[uuid] = source_data
+
                 # Name
-                name = source.get('kismet.datasource.name', source.get('name', 'Unknown'))
+                name = source_data['name']
                 name_label = Gtk.Label(label=name)
                 name_label.set_property("xalign", 0)
                 active_table.attach(name_label, 0, row, 1, 1)
 
-                # Interface
-                interface = source.get('kismet.datasource.interface', source.get('interface', ''))
-                interface_label = Gtk.Label(label=interface)
-                interface_label.set_property("xalign", 0)
-                active_table.attach(interface_label, 1, row, 1, 1)
+                # Channel
+                channel = source_data['channel']
+                channel_label = Gtk.Label(label=str(channel))
+                channel_label.set_property("xalign", 0)
+                active_table.attach(channel_label, 1, row, 1, 1)
 
-                # Type
-                source_type = source.get('kismet.datasource.type_driver', {})
-                if isinstance(source_type, dict):
-                    source_type = source_type.get('kismet.datasource.driver.type', 'unknown')
-                type_label = Gtk.Label(label=str(source_type)[:15])
-                type_label.set_property("xalign", 0)
-                active_table.attach(type_label, 2, row, 1, 1)
+                # Mode (Hopping or Locked)
+                if source_data['hop'] > 0:
+                    mode_text = "Hopping (%d ch/s)" % source_data['hop_rate']
+                else:
+                    mode_text = "Locked"
+                mode_label = Gtk.Label(label=mode_text)
+                mode_label.set_property("xalign", 0)
+                active_table.attach(mode_label, 2, row, 1, 1)
 
                 # Packets
-                packets = source.get('kismet.datasource.packets', source.get('packets', 0))
+                packets = source_data['packets']
                 packets_label = Gtk.Label(label=str(packets))
                 packets_label.set_property("xalign", 0)
                 active_table.attach(packets_label, 3, row, 1, 1)
 
                 # Status
                 paused = source.get('kismet.datasource.paused', False)
-                running = source.get('kismet.datasource.running', True)
+                running = source_data['running']
                 if paused:
                     status_text = "Paused"
                 elif running:
@@ -98,6 +122,11 @@ class DatasourcesWindow:
 
                 # Actions
                 actions_box = Gtk.HBox(spacing=5)
+
+                # Channels button (opens channel configuration for this datasource)
+                channels_btn = Gtk.Button(label="Channels")
+                channels_btn.connect("clicked", self.on_configure_channels, uuid)
+                actions_box.pack_start(channels_btn, False, False, 0)
 
                 # Pause/Resume button
                 if paused:
@@ -119,108 +148,14 @@ class DatasourcesWindow:
             scroll = Gtk.ScrolledWindow()
             scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
             scroll.add(active_table)
-            scroll.set_min_content_height(150)
+            scroll.set_min_content_height(200)
             active_vbox.pack_start(scroll, True, True, 0)
         else:
             no_active_label = Gtk.Label(label="No active datasources")
             no_active_label.set_property("xalign", 0)
             active_vbox.pack_start(no_active_label, False, False, 0)
 
-        # === Available Interfaces Section ===
-        available_frame = Gtk.Frame(label="Available Interfaces")
-        main_vbox.pack_start(available_frame, True, True, 0)
-
-        available_vbox = Gtk.VBox(spacing=5)
-        available_vbox.set_margin_start(10)
-        available_vbox.set_margin_end(10)
-        available_vbox.set_margin_top(10)
-        available_vbox.set_margin_bottom(10)
-        available_frame.add(available_vbox)
-
-        available_datasources = self.client_thread.client.get_available_datasources()
-        if available_datasources:
-            interfaces = [i['kismet.datasource.probed.interface'] for i in available_datasources]
-
-            available_table = Gtk.Grid()
-            available_table.set_column_spacing(15)
-            available_table.set_row_spacing(8)
-
-            # Headers
-            headers = ['Interface', 'Hardware', 'Type', 'Status', 'Action']
-            for col, title in enumerate(headers):
-                label = Gtk.Label()
-                label.set_markup('<b>%s</b>' % title)
-                label.set_property("xalign", 0)
-                available_table.attach(label, col, 0, 1, 1)
-
-            row = 1
-            for interface in available_datasources:
-                name = interface['kismet.datasource.probed.interface']
-                if name.endswith('mon') and name[:-3] in interfaces:
-                    continue
-
-                unsupported = False
-                if interface['kismet.datasource.probed.in_use_uuid'] == '00000000-0000-0000-0000-000000000000':
-                    in_use = False
-                else:
-                    in_use = True
-
-                # Interface name
-                interface_label = Gtk.Label(label=name)
-                interface_label.set_property("xalign", 0)
-                available_table.attach(interface_label, 0, row, 1, 1)
-
-                # Hardware
-                hardware = interface.get('kismet.datasource.probed.hardware', 'Unknown')
-                hardware_label = Gtk.Label(label=hardware[:30])
-                hardware_label.set_property("xalign", 0)
-                available_table.attach(hardware_label, 1, row, 1, 1)
-
-                # Type
-                driver_type = interface.get('kismet.datasource.type_driver', {})
-                if isinstance(driver_type, dict):
-                    driver_type = driver_type.get('kismet.datasource.driver.type', 'unknown')
-                type_label = Gtk.Label(label=str(driver_type))
-                type_label.set_property("xalign", 0)
-                available_table.attach(type_label, 2, row, 1, 1)
-
-                # Status
-                if in_use:
-                    status_text = 'In Use'
-                elif interface['kismet.datasource.type_driver']['kismet.datasource.driver.type'] != 'linuxwifi':
-                    status_text = 'Unsupported'
-                    unsupported = True
-                else:
-                    status_text = 'Available'
-
-                status_label = Gtk.Label(label=status_text)
-                status_label.set_property("xalign", 0)
-                available_table.attach(status_label, 3, row, 1, 1)
-
-                # Action
-                if not in_use and not unsupported:
-                    activate_button = Gtk.Button(label="Activate")
-                    activate_button.connect("clicked", self.on_activate, interface)
-                    available_table.attach(activate_button, 4, row, 1, 1)
-                elif in_use:
-                    # Re-open button for closed datasources
-                    reopen_button = Gtk.Button(label="Re-open")
-                    reopen_button.connect("clicked", self.on_reopen, interface['kismet.datasource.probed.in_use_uuid'])
-                    available_table.attach(reopen_button, 4, row, 1, 1)
-
-                row += 1
-
-            scroll = Gtk.ScrolledWindow()
-            scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-            scroll.add(available_table)
-            scroll.set_min_content_height(150)
-            available_vbox.pack_start(scroll, True, True, 0)
-        else:
-            no_available_label = Gtk.Label(label="No available interfaces found")
-            no_available_label.set_property("xalign", 0)
-            available_vbox.pack_start(no_available_label, False, False, 0)
-
-        # Refresh button at bottom
+        # Button box at bottom
         button_box = Gtk.HBox(spacing=10)
         main_vbox.pack_start(button_box, False, False, 0)
 
@@ -239,10 +174,16 @@ class DatasourcesWindow:
         self.gtkwin.show_all()
         self.widget = main_vbox
 
-    def on_activate(self, widget, interface):
-        """Activate a new datasource"""
-        self.client_thread.client.add_datasource(interface['kismet.datasource.probed.interface'])
-        self.on_refresh()
+    def on_configure_channels(self, widget, uuid):
+        """Open channel configuration for a specific datasource"""
+        if uuid in self.datasources_by_uuid:
+            # Create a sources dict with just this datasource
+            single_source = {uuid: self.datasources_by_uuid[uuid]}
+            ChannelWindow(
+                sources=single_source,
+                client_thread=self.client_thread,
+                parent=self.gtkwin
+            )
 
     def on_pause(self, widget, uuid):
         """Pause a datasource"""
@@ -270,11 +211,6 @@ class DatasourcesWindow:
         if response == Gtk.ResponseType.YES:
             self.client_thread.client.close_datasource(uuid)
             self.on_refresh()
-
-    def on_reopen(self, widget, uuid):
-        """Re-open a closed datasource"""
-        self.client_thread.client.open_datasource(uuid)
-        self.on_refresh()
 
     def on_destroy(self, window=None):
         self.gtkwin = None

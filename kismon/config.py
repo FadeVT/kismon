@@ -73,6 +73,7 @@ class Config:
             },
             "filter_networks": {
                 "network_list": "current",
+                "ssid_list": "current",
                 "map": "current",
                 "export": "all"
             },

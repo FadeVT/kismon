@@ -21,6 +21,12 @@ import subprocess
 import argparse
 from pathlib import Path
 
+# Add kismon to path so we can import the version
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kismon.utils import get_version
+
+VERSION = get_version()
+
 # Set UTF-8 encoding for output on Windows
 if sys.platform == 'win32':
     sys.stdout.reconfigure(encoding='utf-8')
@@ -173,7 +179,7 @@ def build_installer():
         print_success("Inno Setup installer created")
 
         # Find the output installer
-        installer_file = Path('dist/Install-Kismon.exe')
+        installer_file = Path(f'dist/Install-Kismon-{VERSION}.exe')
         if installer_file.exists():
             print_success(f"Installer created: {installer_file}")
 
@@ -197,7 +203,7 @@ def create_portable_zip():
     try:
         import zipfile
 
-        zip_path = 'dist\\Kismon-1.0.3-Portable.zip'
+        zip_path = f'dist\\Kismon-{VERSION}-Portable.zip'
         with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
             for root, dirs, files in os.walk('dist\\kismon'):
                 for file in files:
@@ -223,7 +229,7 @@ def main():
     args = parser.parse_args()
 
     print("=" * 60)
-    print(f"{Colors.BOLD}Kismon Windows Installer Build Script{Colors.RESET}")
+    print(f"{Colors.BOLD}Kismon Windows Installer Build Script v{VERSION}{Colors.RESET}")
     print("=" * 60)
 
     # Check requirements
@@ -263,9 +269,9 @@ def main():
     if zip_files:
         print_success(f"Portable ZIP: {zip_files[0]}")
 
-    installer_file = Path('dist/Install-Kismon.exe')
-    if installer_file.exists():
-        print_success(f"Installer: {installer_file}")
+    installer_files = list(Path('dist').glob('Install-Kismon-*.exe'))
+    if installer_files:
+        print_success(f"Installer: {installer_files[0]}")
 
     print("\n" + "=" * 60)
     print(f"{Colors.GREEN}Build completed successfully!{Colors.RESET}")

@@ -2,7 +2,7 @@
 ; Requires Inno Setup 6.0 or later: https://jrsoftware.org/isinfo.php
 
 #define MyAppName "Kismon"
-#define MyAppVersion "1.0.3"
+#define MyAppVersion "1.0.5"
 #define MyAppPublisher "Patrick Salecker"
 #define MyAppURL "https://www.salecker.org/software/kismon.html"
 #define MyAppExeName "kismon.exe"
@@ -22,7 +22,7 @@ AllowNoIcons=yes
 LicenseFile=COPYING
 InfoBeforeFile=docs\INSTALL_NOW.md
 OutputDir=dist
-OutputBaseFilename=Install-Kismon
+OutputBaseFilename=Install-Kismon-{#MyAppVersion}
 ; SetupIconFile=files\kismon.ico
 Compression=lzma
 SolidCompression=yes

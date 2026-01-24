@@ -42,7 +42,7 @@ class MainWindow(TemplateWindow):
         TemplateWindow.__init__(self)
         self.config = config
         self.config_window = None
-        self.progress_bar_win = None
+        self.progress_bar_active = False
         self.client_start = client_start
         self.client_stop = client_stop
         self.networks = networks
@@ -60,6 +60,10 @@ class MainWindow(TemplateWindow):
         self.networks.notify_remove_list["export"] = self.export_remove_network
 
         self.network_list = NetworkList(self.networks, self.locate_marker, self.on_signal_graph, config=config)
+        self.network_list.set_device_activated_callback(self.on_device_activated)
+        self.ssid_list = SSIDList(self.networks, config=config)
+        self.ssid_list.set_ssid_activated_callback(self.on_ssid_activated)
+        self.alert_list = AlertList(config=config)
 
         self.gtkwin.set_title("Kismon")
         self.gtkwin.connect("window-state-event", self.on_window_state)
@@ -106,22 +110,24 @@ class MainWindow(TemplateWindow):
         # Create log list
         self.log_list = LogList(self.config["window"])
 
-        # Create channel coverage widget
-        self.channel_coverage = ChannelCoverage(
-            sources_getter=lambda: self.sources,
-            logger=self.logger
-        )
-
-        # Build the layout - Networks on top, notebook (with tabs) on bottom
+        # Build the layout - Tabbed view (Devices/SSIDs) on top, Log on bottom
         self.paned = Gtk.VPaned()
         self.paned.set_position(400)
-        self.paned.add1(self.network_list.widget)
 
+        # Top notebook with Devices, Alerts, and SSIDs tabs (matching Kismet WebUI order)
+        self.top_notebook = Gtk.Notebook()
+        self.top_notebook.append_page(self.network_list.widget)
+        self.top_notebook.set_tab_label_text(self.network_list.widget, "Devices")
+        self.top_notebook.append_page(self.alert_list.widget)
+        self.top_notebook.set_tab_label_text(self.alert_list.widget, "Alerts")
+        self.top_notebook.append_page(self.ssid_list.widget)
+        self.top_notebook.set_tab_label_text(self.ssid_list.widget, "SSIDs")
+        self.paned.add1(self.top_notebook)
+
+        # Bottom notebook with Log
         self.notebook = Gtk.Notebook()
         self.notebook.append_page(self.log_list.widget)
         self.notebook.set_tab_label_text(self.log_list.widget, "Log")
-        self.notebook.append_page(self.channel_coverage.widget)
-        self.notebook.set_tab_label_text(self.channel_coverage.widget, "Channel Coverage")
 
         self.paned.add2(self.notebook)
         self.main_vbox.pack_start(self.paned, True, True, 0)
@@ -131,9 +137,6 @@ class MainWindow(TemplateWindow):
         self.main_vbox.pack_end(self.statusbar, expand=False, fill=False, padding=0)
 
         self.gtkwin.show_all()
-
-        # Start channel coverage updates
-        self.channel_coverage.start_updates(interval_ms=500)
 
         # Debug: Check menubar visibility after show_all
         menubar_widget = self.main_vbox.get_children()[0]
@@ -164,8 +167,6 @@ class MainWindow(TemplateWindow):
 
     def on_destroy(self, widget):
         self.logger.debug("Window destroyed")
-        if hasattr(self, 'channel_coverage'):
-            self.channel_coverage.stop_updates()
         self.gtkwin = None
         Gtk.main_quit()
 
@@ -309,44 +310,27 @@ class MainWindow(TemplateWindow):
         self.networks_queue_progress()
 
     def networks_queue_progress(self):
-        if self.progress_bar_win is not None:
+        if self.progress_bar_active:
             return
 
         self.progress_bar_max = float(len(self.networks.notify_add_queue))
         if self.networks.queue_task:
-            self.progress_bar = Gtk.ProgressBar()
-            self.progress_bar.set_text("0.0%%, %s networks left" % len(self.networks.notify_add_queue))
-            self.progress_bar.set_show_text(True)
-            self.progress_bar.set_fraction(0)
-
-            self.progress_bar_win = Gtk.Window()
-            self.progress_bar_win.set_title("Adding networks")
-            self.progress_bar_win.set_position(Gtk.WindowPosition.CENTER)
-            self.progress_bar_win.set_default_size(300, 30)
-            self.progress_bar_win.set_modal(True)
-            self.progress_bar_win.set_transient_for(self.gtkwin)
-            self.progress_bar_win.add(self.progress_bar)
-            self.progress_bar_win.show_all()
-
-            def on_delete_event(widget, event):
-                return True
-
-            self.progress_bar_win.connect("delete-event", on_delete_event)
-            self.progress_bar_win.connect("destroy", self.on_destroy_progress_bar_win)
-
+            self.progress_bar_active = True
+            self.kismon_statusbar.update_progress(0, "0%% (%s left)" % len(self.networks.notify_add_queue))
+            self.kismon_statusbar.show_progress()
             GLib.idle_add(self.networks_queue_progress_update)
 
     def networks_queue_progress_update(self):
         if self.networks.queue_task is None:
-            self.progress_bar_win.destroy()
+            self.kismon_statusbar.hide_progress()
+            self.progress_bar_active = False
             return False
         progress = 100 / self.progress_bar_max * (self.progress_bar_max - len(self.networks.notify_add_queue))
-        self.progress_bar.set_text("%s%%, %s networks left" % (round(progress, 1), len(self.networks.notify_add_queue)))
-        self.progress_bar.set_fraction(progress / 100)
+        self.kismon_statusbar.update_progress(
+            progress / 100,
+            "%s%% (%s left)" % (round(progress, 1), len(self.networks.notify_add_queue))
+        )
         return True
-
-    def on_destroy_progress_bar_win(self, window):
-        self.progress_bar_win = None
 
     def add_server_tab(self, server_id):
         """Create server tab for internal functionality (not displayed visually)"""
@@ -653,6 +637,16 @@ class MainWindow(TemplateWindow):
 
     def on_signal_graph_destroy(self, window, mac):
         del self.signal_graphs[mac]
+
+    def on_ssid_activated(self, ssid):
+        """Handle double-click on an SSID to show details dialog."""
+        dialog = SSIDDetailsDialog(self.gtkwin, ssid, self.networks)
+        dialog.run()
+
+    def on_device_activated(self, mac):
+        """Handle double-click on a device to show details dialog."""
+        dialog = DeviceDetailsDialog(self.gtkwin, mac, self.networks)
+        dialog.run()
 
     def on_file_import(self, widget):
         file_import_window = FileImportWindow(self.networks, self.networks_queue_progress)

@@ -396,6 +396,20 @@ class KismonStatusBar(Gtk.Box):
         self.on_server_indicator_click = None  # Callback for server indicator click
         self.on_sources_label_click = None  # Callback for Sources label click
 
+        # Progress bar for loading networks (hidden by default)
+        self.progress_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        progress_label = Gtk.Label(label="Loading networks:")
+        self.progress_box.pack_start(progress_label, False, False, 0)
+
+        self.progress_bar = Gtk.ProgressBar()
+        self.progress_bar.set_size_request(200, -1)
+        self.progress_bar.set_show_text(True)
+        self.progress_box.pack_start(self.progress_bar, False, False, 0)
+
+        self.pack_start(self.progress_box, False, False, 0)
+        self.progress_box.set_no_show_all(True)  # Don't show with show_all()
+        self.progress_box.hide()
+
         # Right-align content by adding expanding spacer on left
         spacer = Gtk.Box()
         self.pack_start(spacer, True, True, 0)
@@ -613,3 +627,21 @@ class KismonStatusBar(Gtk.Box):
     def add_alert(self, server_uri, alert):
         """Add an alert to the bell indicator"""
         self.alert_bell.add_alert(server_uri, alert)
+
+    def show_progress(self):
+        """Show the progress bar"""
+        self.progress_box.show_all()
+
+    def hide_progress(self):
+        """Hide the progress bar"""
+        self.progress_box.hide()
+
+    def update_progress(self, fraction, text):
+        """Update the progress bar
+
+        Args:
+            fraction: Progress as a float between 0 and 1
+            text: Text to display on the progress bar
+        """
+        self.progress_bar.set_fraction(fraction)
+        self.progress_bar.set_text(text)

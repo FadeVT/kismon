@@ -287,6 +287,51 @@ class Networks:
         else:
             ssid_map = []
 
+        # Extract probed SSIDs for client devices
+        probed_ssids = []
+        if 'dot11.device.probed_ssid_map' in device['dot11.device']:
+            probed_ssid_map = device['dot11.device']['dot11.device.probed_ssid_map']
+            for probed_entry in probed_ssid_map:
+                probed_ssid = probed_entry.get('dot11.probedssid.ssid', '')
+                if probed_ssid:
+                    probed_ssids.append({
+                        'ssid': probed_ssid,
+                        'first_time': probed_entry.get('dot11.probedssid.first_time', 0),
+                        'last_time': probed_entry.get('dot11.probedssid.last_time', 0),
+                    })
+
+        # Extract associated clients for AP devices
+        associated_clients = []
+        if 'dot11.device.associated_client_map' in device['dot11.device']:
+            client_map = device['dot11.device']['dot11.device.associated_client_map']
+            # client_map can be a list of dicts or a dict with MAC keys
+            if isinstance(client_map, dict):
+                for client_mac, client_data in client_map.items():
+                    if isinstance(client_data, dict):
+                        associated_clients.append({
+                            'mac': client_mac,
+                            'first_time': client_data.get('dot11.client.first_time', 0),
+                            'last_time': client_data.get('dot11.client.last_time', 0),
+                            'datasize': client_data.get('dot11.client.datasize', 0),
+                            'datasize_retry': client_data.get('dot11.client.datasize_retry', 0),
+                        })
+                    else:
+                        associated_clients.append({'mac': client_mac, 'first_time': 0, 'last_time': 0, 'datasize': 0, 'datasize_retry': 0})
+            elif isinstance(client_map, list):
+                for client_entry in client_map:
+                    if isinstance(client_entry, dict):
+                        client_mac = client_entry.get('dot11.client.bssid', '') or client_entry.get('dot11.client.mac', '')
+                        if client_mac:
+                            associated_clients.append({
+                                'mac': client_mac,
+                                'first_time': client_entry.get('dot11.client.first_time', 0),
+                                'last_time': client_entry.get('dot11.client.last_time', 0),
+                                'datasize': client_entry.get('dot11.client.datasize', 0),
+                                'datasize_retry': client_entry.get('dot11.client.datasize_retry', 0),
+                            })
+                    elif isinstance(client_entry, str):
+                        associated_clients.append({'mac': client_entry, 'first_time': 0, 'last_time': 0, 'datasize': 0, 'datasize_retry': 0})
+
         new_cryptset = 0
         new_ssid = ''
         if len(ssid_map) > 0:
@@ -323,6 +368,22 @@ class Networks:
         # Get PHY type from device data
         phy_name = device.get('kismet.device.base.phyname', 'IEEE802.11')
 
+        # Extract additional fields from Kismet data
+        dot11_device = device.get('dot11.device', {})
+        packets_total = device.get('kismet.device.base.packets.total', 0)
+        num_clients = dot11_device.get('dot11.device.num_associated_clients', 0)
+        bss_timestamp = dot11_device.get('dot11.device.bss_timestamp', 0)
+
+        # Get QBSS channel usage from advertised SSID
+        qbss_channel_usage = 0
+        if len(ssid_map) > 0:
+            qbss_channel_usage = ssid_map[0].get('dot11.advertisedssid.dot11e_channel_utilization_perc', 0)
+
+        # Get formatted encryption string if available
+        crypt_string = device.get('kismet.device.base.crypt', '')
+        if len(ssid_map) > 0 and ssid_map[0].get('dot11.advertisedssid.crypt_string'):
+            crypt_string = ssid_map[0].get('dot11.advertisedssid.crypt_string', crypt_string)
+
         if mac not in self.networks:
             network = {
                 "type": decode_network_typeset(device['dot11.device']['dot11.device.typeset']),
@@ -335,12 +396,18 @@ class Networks:
                 "manuf": device['kismet.device.base.manuf'],
                 "ssid": new_ssid,
                 "cryptset": new_cryptset,
-                "crypt": device['kismet.device.base.crypt'],
+                "crypt": crypt_string,
                 "signal_dbm": {
                     "min": signal_dbm_min,
                     "max": signal_dbm_max,
                     "last": signal_dbm_last,
                 },
+                "packets": packets_total,
+                "clients": num_clients,
+                "bss_timestamp": bss_timestamp,
+                "qbss_channel_usage": qbss_channel_usage,
+                "probed_ssids": probed_ssids,
+                "associated_clients": associated_clients,
                 "comment": '',
                 "servers": [],
             }
@@ -358,6 +425,16 @@ class Networks:
             if 'phy' not in network:
                 network['phy'] = phy_name
 
+            # Always update these real-time fields
+            network["packets"] = packets_total
+            network["clients"] = num_clients
+            network["bss_timestamp"] = bss_timestamp
+            network["qbss_channel_usage"] = qbss_channel_usage
+            network["probed_ssids"] = probed_ssids
+            network["associated_clients"] = associated_clients
+            if network.get("manuf", "") in ("", "Unknown"):
+                network["manuf"] = device['kismet.device.base.manuf']
+
             if device['kismet.device.base.last_time'] > network["lasttime"]:
                 if gps_fix and ((network["signal_dbm"]["max"] < signal_dbm_max and signal_dbm_max != 0) or
                                 (network["lat"] == 0 and network["lon"] == 0)):
@@ -367,7 +444,7 @@ class Networks:
                 network["channel"] = new_channel
                 network["lasttime"] = device['kismet.device.base.last_time']
                 network["cryptset"] = new_cryptset
-                network["crypt"] = device['kismet.device.base.crypt']
+                network["crypt"] = crypt_string
                 network["signal_dbm"]["last"] = signal_dbm_last
                 network["ssid"] = new_ssid
 

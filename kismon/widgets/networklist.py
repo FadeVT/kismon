@@ -13,10 +13,11 @@ class NetworkList:
         self.network_selected = None
         self.locate_network_on_map = locate_network_on_map
         self.on_signal_graph = on_signal_graph
+        self.on_device_activated = None  # Callback for double-click
         self.networks = networks
         self.config = config
         self.value_cache = {}
-        for key in ('time', 'crypt', 'server', 'type', 'phy', 'channel', 'signal', 'ssid'):
+        for key in ('time', 'crypt', 'server', 'type', 'channel', 'signal', 'name', 'manuf', 'uptime'):
             self.value_cache[key] = {}
 
         self.networks.notify_add_list["network_list"] = self.add_network
@@ -27,19 +28,72 @@ class NetworkList:
         self.treeview = Gtk.TreeView()
         num = 0
         self.enabled_columns = {}
-        self.columns = ("BSSID", "Type", "PHY", "SSID", "Ch", "Crypt",
-                        "First Seen", "Last Seen", "Latitude", "Longitude",
-                        "Signal dbm", "Comment", "Servers")
+
+        # Columns matching Kismet WebUI order
+        self.columns = (
+            "Name",           # 0: SSID or MAC
+            "Type",           # 1: Wi-Fi AP, Wi-Fi Client, etc.
+            "Encryption",     # 2: WPA2 WPA2-PSK AES-CCMP
+            "Last Seen",      # 3: timestamp
+            "Packets",        # 4: packet count with sparkline-style display
+            "Signal",         # 5: signal dBm
+            "Channel",        # 6: channel number
+            "Manufacturer",   # 7: OUI manufacturer
+            "Clients",        # 8: number of clients
+            "Uptime",         # 9: BSS uptime
+            "QBSS Channel Usage",  # 10: channel utilization %
+            # Additional columns (optional)
+            "BSSID",          # 11: MAC address
+            "First Seen",     # 12: first seen timestamp
+            "Latitude",       # 13: GPS lat
+            "Longitude",      # 14: GPS lon
+            "Comment",        # 15: user comment
+            "Servers",        # 16: server list
+        )
+
         self.available_columns = {}
+
+        # Migration: Convert old column names to new ones
+        old_to_new_columns = {
+            "SSID": "Name",
+            "BSSID": "BSSID",
+            "Crypt": "Encryption",
+            "PHY": None,  # Removed - incorporated into Type
+            "Ch": "Channel",
+            "Signal dbm": "Signal",
+            "First Seen": "First Seen",
+            "Last Seen": "Last Seen",
+            "Latitude": "Latitude",
+            "Longitude": "Longitude",
+            "Comment": "Comment",
+            "Servers": "Servers",
+        }
+
+        # Check if config has old column names and migrate
+        if len(self.config['network_list_columns']) > 0:
+            old_columns = self.config['network_list_columns']
+            # Check if any old column names exist
+            has_old_columns = any(col in old_to_new_columns and col not in self.columns for col in old_columns)
+            if has_old_columns or "SSID" in old_columns or "Crypt" in old_columns or "Ch" in old_columns:
+                # Reset to new default columns
+                self.config['network_list_columns'] = []
+
         if len(self.config['network_list_columns']) == 0:
-            self.config['network_list_columns'] = list(self.columns)
+            # Default to Kismet WebUI columns
+            self.config['network_list_columns'] = [
+                "Name", "Type", "Encryption", "Last Seen", "Packets",
+                "Signal", "Channel", "Manufacturer", "Clients", "Uptime", "QBSS Channel Usage"
+            ]
+
         for column in self.columns:
-            renderer = Gtk.CellRendererText()
-            if column == "Comment":
+            if column == "Signal":
+                renderer = Gtk.CellRendererProgress()
+            elif column == "Comment":
+                renderer = Gtk.CellRendererText()
                 renderer.set_property('editable', True)
                 renderer.connect("editing-started", self.on_comment_editing_started)
-            elif column == "Signal dbm":
-                renderer = Gtk.CellRendererProgress()
+            else:
+                renderer = Gtk.CellRendererText()
 
             tvcolumn = Gtk.TreeViewColumn(column, renderer, text=num)
             self.available_columns[column] = tvcolumn
@@ -49,42 +103,49 @@ class NetworkList:
             tvcolumn.set_clickable(True)
             tvcolumn.set_resizable(True)
             tvcolumn.set_reorderable(True)
-            if column == "Signal dbm":
-                tvcolumn.add_attribute(renderer, "value", 13)
+
+            if column == "Signal":
+                tvcolumn.add_attribute(renderer, "value", 17)  # Progress bar value
+
             # Add background color to all columns
-            tvcolumn.add_attribute(renderer, "cell-background", 14)
+            tvcolumn.add_attribute(renderer, "cell-background", 18)
             num += 1
 
-            self.treeview.insert_column(tvcolumn, 0)  # the button only gets created when the column is inserted
+            self.treeview.insert_column(tvcolumn, 0)
             tvcolumbutton = tvcolumn.get_button()
             tvcolumbutton.connect('button-press-event', self.on_column_clicked, num)
-            self.treeview.remove_column(tvcolumn) # the columns get added again in the right order
+            self.treeview.remove_column(tvcolumn)
 
-        # read the column list from the config to preserve their order
+        # Read the column list from the config to preserve their order
         for column in self.config['network_list_columns']:
             self.add_column(column)
 
-        self.treeview.connect("button-press-event", self.on_treeview_clicked)  # has to be done after TreeViewColumn's
+        self.treeview.connect("button-press-event", self.on_treeview_clicked)
         self.treeview.connect("columns-changed", self.on_columns_changed)
 
         self.treeview.show()
 
+        # ListStore matching new column order
         self.store = Gtk.ListStore(
-            GObject.TYPE_STRING,  # 0: mac
-            GObject.TYPE_STRING,  # 1: type
-            GObject.TYPE_STRING,  # 2: phy
-            GObject.TYPE_STRING,  # 3: ssid
-            GObject.TYPE_INT,     # 4: channel
-            GObject.TYPE_STRING,  # 5: cryptset
-            GObject.TYPE_STRING,  # 6: firsttime
-            GObject.TYPE_STRING,  # 7: lasttime
-            GObject.TYPE_FLOAT,   # 8: lat
-            GObject.TYPE_FLOAT,   # 9: lon
-            GObject.TYPE_INT,     # 10: signal dbm
-            GObject.TYPE_STRING,  # 11: comment
-            GObject.TYPE_STRING,  # 12: servers
-            GObject.TYPE_INT,     # 13: signal dbm + 100 (progressbar)
-            GObject.TYPE_STRING,  # 14: background color
+            GObject.TYPE_STRING,  # 0: Name (SSID or MAC)
+            GObject.TYPE_STRING,  # 1: Type
+            GObject.TYPE_STRING,  # 2: Encryption
+            GObject.TYPE_STRING,  # 3: Last Seen
+            GObject.TYPE_STRING,  # 4: Packets
+            GObject.TYPE_INT,     # 5: Signal dBm
+            GObject.TYPE_INT,     # 6: Channel
+            GObject.TYPE_STRING,  # 7: Manufacturer
+            GObject.TYPE_INT,     # 8: Clients
+            GObject.TYPE_STRING,  # 9: Uptime
+            GObject.TYPE_STRING,  # 10: QBSS Channel Usage
+            GObject.TYPE_STRING,  # 11: BSSID
+            GObject.TYPE_STRING,  # 12: First Seen
+            GObject.TYPE_FLOAT,   # 13: Latitude
+            GObject.TYPE_FLOAT,   # 14: Longitude
+            GObject.TYPE_STRING,  # 15: Comment
+            GObject.TYPE_STRING,  # 16: Servers
+            GObject.TYPE_INT,     # 17: Signal progress (0-100)
+            GObject.TYPE_STRING,  # 18: Background color
         )
         self.treeview.set_model(self.store)
 
@@ -99,7 +160,8 @@ class NetworkList:
         self.scrolled_window = scrolled
         self.widget = frame
 
-        self.store.set_sort_column_id(6, Gtk.SortType.DESCENDING)
+        # Sort by Last Seen descending
+        self.store.set_sort_column_id(3, Gtk.SortType.DESCENDING)
 
         network_popup = Gtk.Menu()
         locate_item = Gtk.MenuItem.new_with_label('Copy field')
@@ -124,16 +186,12 @@ class NetworkList:
         self.treeview_click_event = None
 
     def add_column(self, column):
-        # Skip columns that don't exist (handles config/code version mismatch)
         if column not in self.available_columns:
-            # Remove from config if present
             if column in self.config["network_list_columns"]:
                 self.config["network_list_columns"].remove(column)
             return
 
         if column not in self.config["network_list_columns"]:
-            # Position the column next to its original neighbor column as defined in self.columns.
-            # If that column is not enabled, go further to the left.
             x = 1
             while True:
                 left_column_position = self.columns.index(column) - x
@@ -158,15 +216,14 @@ class NetworkList:
     def on_column_clicked(self, widget, event, num=None):
         self.treeview_click_event = event
 
-        if event.button == 1:  # left click
+        if event.button == 1:
             self.treeview.set_search_column(num)
-        elif event.button == 3:  # right click
+        elif event.button == 3:
             self.open_column_popup(event)
 
     def on_columns_changed(self, widget):
         columns = self.treeview.get_columns()
         if len(columns) != len(self.enabled_columns):
-            # when the widget gets destroyed, the event is triggered after each column was removed
             return
         new_list = []
         for column in columns:
@@ -201,23 +258,51 @@ class NetworkList:
         network['comment'] = widget.get_text()
         self.add_network(self.network_selected)
 
-    def prepare_network_servers(self, value):
-        if len(value) == 0 or value is None:
-            servers = None
+    def prepare_network_name(self, ssid, mac):
+        """Prepare display name: SSID if available, otherwise MAC"""
+        if ssid and ssid.strip():
+            name_str = ssid
         else:
-            servers = []
-            for server in value:
-                if server.endswith(':2501'):  # remove the default port
-                    server = server.rsplit(':', 1)[0]
-                servers.append(server)
-            servers_str = ", ".join(sorted(servers))
+            name_str = mac
 
-            try:
-                servers = self.value_cache['server'][servers_str]
-            except KeyError:
-                servers = GObject.Value(GObject.TYPE_STRING, servers_str)
-                self.value_cache['server'][servers_str] = servers
-        return servers
+        try:
+            name = self.value_cache['name'][name_str]
+        except KeyError:
+            name = GObject.Value(GObject.TYPE_STRING, name_str)
+            self.value_cache['name'][name_str] = name
+        return name
+
+    def prepare_network_type(self, value):
+        """Format type as 'Wi-Fi AP', 'Wi-Fi Client', etc."""
+        type_display = {
+            "infrastructure": "Wi-Fi AP",
+            "ad-hoc": "Wi-Fi Ad-Hoc",
+            "client": "Wi-Fi Client",
+            "probe": "Wi-Fi Client",
+            "data": "Wi-Fi Bridged",
+            "unknown": "Wi-Fi Device",
+        }
+        display_value = type_display.get(value.lower(), value)
+        try:
+            network_type = self.value_cache['type'][display_value]
+        except KeyError:
+            network_type = GObject.Value(GObject.TYPE_STRING, display_value)
+            self.value_cache['type'][display_value] = network_type
+        return network_type
+
+    def prepare_network_encryption(self, value):
+        """Prepare encryption string"""
+        if not value or value.strip() == "":
+            crypt_str = "n/a"
+        else:
+            crypt_str = value
+
+        try:
+            crypt = self.value_cache['crypt'][crypt_str]
+        except KeyError:
+            crypt = GObject.Value(GObject.TYPE_STRING, crypt_str)
+            self.value_cache['crypt'][crypt_str] = crypt
+        return crypt
 
     def prepare_network_time(self, value):
         try:
@@ -227,46 +312,16 @@ class NetworkList:
             self.value_cache['time'][value] = result
         return result
 
-    def prepare_network_crypt(self, value):
-        try:
-            crypt = self.value_cache['crypt'][value]
-        except KeyError:
-            crypt = GObject.Value(GObject.TYPE_STRING, value)
-            self.value_cache['crypt'][value] = crypt
-        return crypt
-
-    def prepare_network_channel(self, value):
-        try:
-            channel = self.value_cache['channel'][value]
-        except KeyError:
-            channel = GObject.Value(GObject.TYPE_INT, value)
-            self.value_cache['channel'][value] = channel
-        return channel
-
-    def prepare_network_type(self, value):
-        try:
-            network_type = self.value_cache['type'][value]
-        except KeyError:
-            network_type = GObject.Value(GObject.TYPE_STRING, value)
-            self.value_cache['type'][value] = network_type
-        return network_type
-
-    def prepare_network_phy(self, value):
-        """Prepare PHY type for display"""
-        # Map Kismet PHY names to user-friendly display names
-        phy_display_names = {
-            "IEEE802.11": "Wi-Fi",
-            "Wi-Fi": "Wi-Fi",
-            "Bluetooth": "Bluetooth",
-            "BTLE": "BT LE",
-            "RTL433": "RTL433",
-            "ADSB": "ADSB",
-            "Z-Wave": "Z-Wave",
-            "METER": "Meter",
-            "802.15.4": "802.15.4",
-        }
-        display_value = phy_display_names.get(value, value)
-        return GObject.Value(GObject.TYPE_STRING, display_value)
+    def prepare_network_packets(self, value):
+        """Format packet count with human-readable suffix"""
+        if value is None or value == 0:
+            return GObject.Value(GObject.TYPE_STRING, "0")
+        elif value >= 1000000:
+            return GObject.Value(GObject.TYPE_STRING, "%.1fM" % (value / 1000000))
+        elif value >= 1000:
+            return GObject.Value(GObject.TYPE_STRING, "%.1fk" % (value / 1000))
+        else:
+            return GObject.Value(GObject.TYPE_STRING, str(value))
 
     def prepare_network_signal(self, value):
         try:
@@ -274,11 +329,6 @@ class NetworkList:
         except KeyError:
             pass
 
-        """ Wifi cards report different ranges for the signal, some use
-        -1xx to 0 and others 0 to 100. The CellRendererProgress needs a
-        percentage value between 0 and 100, so we convert the value if
-        necessary.
-        """
         if -100 <= value <= 0:
             signal_strength = value + 100
         elif value < -100:
@@ -294,18 +344,83 @@ class NetworkList:
 
         return signal, signal_strength
 
-    def prepare_network_ssid(self, value):
-        if value == "":
-            ssid_str = "<no ssid>"
+    def prepare_network_channel(self, value):
+        try:
+            channel = self.value_cache['channel'][value]
+        except KeyError:
+            channel = GObject.Value(GObject.TYPE_INT, value)
+            self.value_cache['channel'][value] = channel
+        return channel
+
+    def prepare_network_manufacturer(self, value):
+        """Prepare manufacturer string"""
+        if not value or value.strip() == "":
+            manuf_str = "Unknown"
         else:
-            ssid_str = value
+            manuf_str = value
 
         try:
-            ssid = self.value_cache['ssid'][ssid_str]
+            manuf = self.value_cache['manuf'][manuf_str]
         except KeyError:
-            ssid = GObject.Value(GObject.TYPE_STRING, ssid_str)
-            self.value_cache['ssid'][ssid_str] = ssid
-        return ssid
+            manuf = GObject.Value(GObject.TYPE_STRING, manuf_str)
+            self.value_cache['manuf'][manuf_str] = manuf
+        return manuf
+
+    def prepare_network_clients(self, value):
+        """Prepare clients count"""
+        return GObject.Value(GObject.TYPE_INT, value if value else 0)
+
+    def prepare_network_uptime(self, bss_timestamp):
+        """Convert BSS timestamp (microseconds) to uptime string"""
+        if not bss_timestamp or bss_timestamp == 0:
+            return GObject.Value(GObject.TYPE_STRING, "n/a")
+
+        # BSS timestamp is in microseconds
+        seconds = bss_timestamp // 1000000
+        days = seconds // 86400
+        hours = (seconds % 86400) // 3600
+        minutes = (seconds % 3600) // 60
+        secs = seconds % 60
+
+        if days > 0:
+            uptime_str = "%dd %dh %dm %ds" % (days, hours, minutes, secs)
+        elif hours > 0:
+            uptime_str = "%dh %dm %ds" % (hours, minutes, secs)
+        elif minutes > 0:
+            uptime_str = "%dm %ds" % (minutes, secs)
+        else:
+            uptime_str = "%ds" % secs
+
+        try:
+            uptime = self.value_cache['uptime'][uptime_str]
+        except KeyError:
+            uptime = GObject.Value(GObject.TYPE_STRING, uptime_str)
+            self.value_cache['uptime'][uptime_str] = uptime
+        return uptime
+
+    def prepare_network_qbss(self, value):
+        """Prepare QBSS channel usage percentage"""
+        if not value or value == 0:
+            return GObject.Value(GObject.TYPE_STRING, "n/a")
+        return GObject.Value(GObject.TYPE_STRING, "%d%%" % value)
+
+    def prepare_network_servers(self, value):
+        if len(value) == 0 or value is None:
+            servers = None
+        else:
+            servers_list = []
+            for server in value:
+                if server.endswith(':2501'):
+                    server = server.rsplit(':', 1)[0]
+                servers_list.append(server)
+            servers_str = ", ".join(sorted(servers_list))
+
+            try:
+                servers = self.value_cache['server'][servers_str]
+            except KeyError:
+                servers = GObject.Value(GObject.TYPE_STRING, servers_str)
+                self.value_cache['server'][servers_str] = servers
+        return servers
 
     @staticmethod
     def prepare_network_coordinate(value):
@@ -317,28 +432,18 @@ class NetworkList:
     def add_network(self, mac):
         network = self.networks.get_network(mac)
 
-        """ The Gtk.ListStore will convert every Python-type value to its
-        GObject equivalent. Most of the prepare_network_* functions cache
-        and return the value as a GObject, this speed things up as we have
-        a lot of duplicate values. Furthermore a None value is faster then
-        an zero size string, so we replace it where possible.
-        """
-
         if "signal_dbm" not in network or len(network["signal_dbm"]) != 3:
             signal = 0
         else:
             signal = network["signal_dbm"]["last"]
         signal, signal_strength = self.prepare_network_signal(signal)
 
-        if network['comment'] == '':
-            comment = None
-        else:
-            comment = network['comment']
+        comment = network.get('comment', '') or None
 
-        # Get background color - check OUI highlights first, then network type
+        # Get background color
         bg_color = None
 
-        # Check custom OUI highlights (takes priority)
+        # Check custom OUI highlights first
         if "custom_oui_highlights" in self.config:
             mac_upper = mac.upper().replace("-", ":")
             for oui_id, oui_data in self.config["custom_oui_highlights"].items():
@@ -351,28 +456,52 @@ class NetworkList:
                     if bg_color:
                         break
 
-        # Fall back to network type color if no OUI match
+        # Fall back to device type color
         if bg_color is None:
             network_type = network["type"].lower()
-            if "network_type_colors" in self.config and network_type in self.config["network_type_colors"]:
-                bg_color = self.config["network_type_colors"][network_type]
+            network_to_device_map = {
+                "infrastructure": "wifi_ap",
+                "ad-hoc": "wifi_adhoc",
+                "client": "wifi_client",
+                "probe": "wifi_client",
+                "data": "wifi_bridged",
+                "unknown": "unknown"
+            }
 
-        line = [mac,
-                self.prepare_network_type(network["type"]),
-                self.prepare_network_phy(network.get("phy", "IEEE802.11")),
-                self.prepare_network_ssid(network["ssid"]),
-                self.prepare_network_channel(network["channel"]),
-                self.prepare_network_crypt(network["crypt"]),
-                self.prepare_network_time(network["firsttime"]),
-                self.prepare_network_time(network["lasttime"]),
-                self.prepare_network_coordinate(network["lat"]),
-                self.prepare_network_coordinate(network["lon"]),
-                signal,
-                comment,
-                self.prepare_network_servers(network["servers"]),
-                signal_strength,
-                bg_color
-                ]
+            device_group_enabled = self.config.get("device_group_enabled", {})
+            device_group_colors = self.config.get("device_group_colors", {})
+
+            if device_group_enabled.get("wifi", False):
+                bg_color = device_group_colors.get("wifi")
+            elif "device_type_colors" in self.config:
+                device_type = network_to_device_map.get(network_type, "unknown")
+                bg_color = self.config["device_type_colors"].get(device_type)
+
+            if bg_color is None and "network_type_colors" in self.config:
+                bg_color = self.config["network_type_colors"].get(network_type)
+
+        line = [
+            self.prepare_network_name(network["ssid"], mac),       # 0: Name
+            self.prepare_network_type(network["type"]),            # 1: Type
+            self.prepare_network_encryption(network["crypt"]),     # 2: Encryption
+            self.prepare_network_time(network["lasttime"]),        # 3: Last Seen
+            self.prepare_network_packets(network.get("packets", 0)),  # 4: Packets
+            signal,                                                # 5: Signal dBm
+            self.prepare_network_channel(network["channel"]),      # 6: Channel
+            self.prepare_network_manufacturer(network.get("manuf", "")),  # 7: Manufacturer
+            self.prepare_network_clients(network.get("clients", 0)),  # 8: Clients
+            self.prepare_network_uptime(network.get("bss_timestamp", 0)),  # 9: Uptime
+            self.prepare_network_qbss(network.get("qbss_channel_usage", 0)),  # 10: QBSS
+            mac,                                                   # 11: BSSID
+            self.prepare_network_time(network["firsttime"]),       # 12: First Seen
+            self.prepare_network_coordinate(network["lat"]),       # 13: Latitude
+            self.prepare_network_coordinate(network["lon"]),       # 14: Longitude
+            comment,                                               # 15: Comment
+            self.prepare_network_servers(network["servers"]),      # 16: Servers
+            signal_strength,                                       # 17: Signal progress
+            bg_color,                                              # 18: Background color
+        ]
+
         try:
             old_line = self.network_lines[mac]
         except:
@@ -391,7 +520,6 @@ class NetworkList:
         else:
             self.network_iter[mac] = self.store.append(line)
 
-            # stick to the top of the table after adding a new row
             adj = self.scrolled_window.get_vadjustment()
             self.scroll_value = int(adj.get_value())
             if self.scroll_value == 0:
@@ -427,13 +555,18 @@ class NetworkList:
         treeview.grab_focus()
         treeview.set_cursor(path, col, 0)
         network_iter = self.store.get_iter(path)
-        mac = self.store.get_value(network_iter, 0)
+
+        # Get MAC from BSSID column (index 11)
+        mac = self.store.get_value(network_iter, 11)
         self.network_selected = mac
         self.column_selected = self.columns.index(col.get_title())
 
-        if event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS:  # double click
-            self.on_locate_marker(None)
-        elif event.button == 3:  # right click
+        if event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS:
+            if self.on_device_activated:
+                self.on_device_activated(mac)
+            else:
+                self.on_locate_marker(None)
+        elif event.button == 3:
             self.network_popup.popup(None, None, None, 0, event.button, event.time, )
 
     def on_locate_marker(self, widget):
@@ -464,3 +597,7 @@ class NetworkList:
         except AttributeError:
             pass
         return value
+
+    def set_device_activated_callback(self, callback):
+        """Set callback for when a device is double-clicked."""
+        self.on_device_activated = callback
