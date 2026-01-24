@@ -15,7 +15,11 @@ All notable changes from the original Kismon fork (https://github.com/Kismon/kis
   - Selectable text for easy copying of MAC addresses and other values
 
 #### SSID Details Dialog
-- New SSID information dialog for viewing network details
+- New SSID information dialog (double-click any SSID in SSIDs tab)
+  - Two-column layout for SSID information
+  - **Advertising APs section**: Lists all access points broadcasting this SSID
+  - **Probing Devices section**: Lists all devices probing for this SSID
+  - Sortable columns with proper fixed widths and horizontal padding
 
 #### Kismet API Enhancements
 - Probing device detection via `dot11.device.probed_ssid_map` extraction
