@@ -48,28 +48,31 @@ class SSIDDetailsDialog:
         main_box.set_margin_top(10)
         main_box.set_margin_bottom(10)
 
-        # SSID Info Section
+        # SSID Info Section - Two column layout
         info_frame = self._create_section_frame("SSID Information")
         info_grid = Gtk.Grid()
-        info_grid.set_column_spacing(20)
-        info_grid.set_row_spacing(8)
+        info_grid.set_column_spacing(40)  # Space between the two column pairs
+        info_grid.set_row_spacing(6)
         info_grid.set_margin_start(10)
         info_grid.set_margin_end(10)
         info_grid.set_margin_top(10)
         info_grid.set_margin_bottom(10)
 
-        row = 0
-        self._add_info_row(info_grid, row, "SSID", "%s (%d characters)" % (ssid, len(ssid)))
-        row += 1
-        self._add_info_row(info_grid, row, "First Seen", utils.format_timestamp(ssid_data['first_seen']))
-        row += 1
-        self._add_info_row(info_grid, row, "Last Seen", utils.format_timestamp(ssid_data['last_seen']))
-        row += 1
-        self._add_info_row(info_grid, row, "Encryption", ssid_data['encryption'] or "Open")
-        row += 1
-        self._add_info_row(info_grid, row, "Advertising APs", str(len(ssid_data['advertising_aps'])))
-        row += 1
-        self._add_info_row(info_grid, row, "Probing Devices", str(len(ssid_data['probing_devices'])))
+        # Collect all info items for two-column layout
+        info_items = [
+            ("SSID", "%s (%d characters)" % (ssid, len(ssid))),
+            ("Encryption", ssid_data['encryption'] or "Open"),
+            ("First Seen", utils.format_timestamp(ssid_data['first_seen'])),
+            ("Last Seen", utils.format_timestamp(ssid_data['last_seen'])),
+            ("Advertising APs", str(len(ssid_data['advertising_aps']))),
+            ("Probing Devices", str(len(ssid_data['probing_devices']))),
+        ]
+
+        # Arrange items in two columns
+        for i, (label_text, value_text) in enumerate(info_items):
+            row = i // 2
+            col = (i % 2) * 3  # 0 or 3 (label at 0/3, value at 1/4)
+            self._add_info_row_at(info_grid, row, col, label_text, value_text)
 
         info_frame.add(info_grid)
         main_box.pack_start(info_frame, False, False, 0)
@@ -202,9 +205,38 @@ class SSIDDetailsDialog:
         grid.attach(label, 0, row, 1, 1)
         grid.attach(value, 1, row, 1, 1)
 
+    def _add_info_row_at(self, grid, row, col, label_text, value_text):
+        """Add a label-value row to a grid at a specific column position."""
+        label = Gtk.Label(label=label_text + ":")
+        label.set_halign(Gtk.Align.END)
+        label.set_valign(Gtk.Align.START)
+        label.get_style_context().add_class("dim-label")
+
+        value = Gtk.Label(label=value_text)
+        value.set_halign(Gtk.Align.START)
+        value.set_valign(Gtk.Align.START)
+        value.set_selectable(True)
+        value.set_line_wrap(True)
+        value.set_max_width_chars(50)
+
+        grid.attach(label, col, row, 1, 1)
+        grid.attach(value, col + 1, row, 1, 1)
+
+    def _format_type(self, net_type):
+        """Format network type for display."""
+        type_display = {
+            "infrastructure": "Wi-Fi AP",
+            "ad-hoc": "Wi-Fi Ad-Hoc",
+            "client": "Wi-Fi Client",
+            "probe": "Wi-Fi Client",
+            "data": "Wi-Fi Bridged",
+            "unknown": "Wi-Fi Device",
+        }
+        return type_display.get(net_type.lower() if net_type else "unknown", net_type)
+
     def _create_device_list(self, devices):
-        """Create a TreeView for displaying devices."""
-        # Create ListStore: MAC, Name, Type, Manufacturer, Signal, Channel, Last Seen
+        """Create a TreeView for displaying devices with proper fixed column widths."""
+        # Create ListStore: MAC, Type, Manufacturer, Signal, Channel, First Seen, Last Seen
         store = Gtk.ListStore(str, str, str, str, str, str, str)
 
         for device in devices:
@@ -213,45 +245,52 @@ class SSIDDetailsDialog:
 
             store.append([
                 device['mac'],
-                device['name'] if device['name'] != device['mac'] else "",
-                device['type'],
-                device['manufacturer'],
+                self._format_type(device.get('type', 'unknown')),
+                device.get('manufacturer', 'Unknown'),
                 signal_str,
                 channel_str,
-                utils.format_timestamp(device['last_seen']),
+                utils.format_timestamp(device.get('first_seen', 0)),
+                utils.format_timestamp(device.get('last_seen', 0)),
             ])
 
         treeview = Gtk.TreeView(model=store)
         treeview.set_rules_hint(True)
 
-        columns = ["MAC", "Name", "Type", "Manufacturer", "Signal", "Channel", "Last Seen"]
+        columns = ["MAC", "Type", "Manufacturer", "Signal", "Channel", "First Seen", "Last Seen"]
         for i, col_title in enumerate(columns):
             renderer = Gtk.CellRendererText()
-            renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
+            renderer.set_property("xpad", 10)  # Horizontal padding
             column = Gtk.TreeViewColumn(col_title, renderer, text=i)
             column.set_resizable(True)
             column.set_sort_column_id(i)
 
-            # Set column widths
+            # Set fixed widths that fit the content
             if col_title == "MAC":
-                column.set_min_width(130)
+                column.set_fixed_width(170)
+                column.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
+            elif col_title == "Type":
+                column.set_fixed_width(120)
+                column.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
             elif col_title == "Manufacturer":
                 column.set_min_width(150)
                 column.set_expand(True)
-            elif col_title == "Last Seen":
-                column.set_min_width(140)
-            elif col_title in ("Signal", "Channel"):
-                column.set_min_width(60)
-            else:
-                column.set_min_width(80)
+            elif col_title == "Signal":
+                column.set_fixed_width(90)
+                column.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
+            elif col_title == "Channel":
+                column.set_fixed_width(80)
+                column.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
+            elif col_title in ("First Seen", "Last Seen"):
+                column.set_fixed_width(200)
+                column.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
 
             treeview.append_column(column)
 
         # Wrap in a scrolled window with a max height
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        scrolled.set_min_content_height(min(150, 30 + len(devices) * 25))
-        scrolled.set_max_content_height(200)
+        scrolled.set_min_content_height(min(200, 30 + len(devices) * 25))
+        scrolled.set_max_content_height(300)
         scrolled.add(treeview)
 
         box = Gtk.VBox()
