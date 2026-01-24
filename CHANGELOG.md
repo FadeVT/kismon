@@ -2,6 +2,34 @@
 
 All notable changes from the original Kismon fork (https://github.com/Kismon/kismon).
 
+## [1.0.5] - 2026-01-24
+
+### Added
+
+#### Device Details Dialog
+- New detailed device information dialog (double-click any device in Devices tab)
+  - Two-column layout displaying: MAC, SSID, Type, Manufacturer, Encryption, Channel, Signal, First/Last Seen, Packets, Location, Uptime, and more
+  - **Probed SSIDs section**: Shows all networks a client device has probed for, with first/last seen timestamps
+  - **Associated Devices section**: Combined view of connected clients and other devices sharing the same SSID
+  - Sortable columns with proper fixed widths and horizontal padding
+  - Selectable text for easy copying of MAC addresses and other values
+
+#### SSID Details Dialog
+- New SSID information dialog for viewing network details
+
+#### Kismet API Enhancements
+- Probing device detection via `dot11.device.probed_ssid_map` extraction
+- Associated clients extraction from `dot11.device.associated_client_map`
+
+### Changed
+
+#### Windows Installer Improvements
+- Installer filename now includes version number (e.g., `Install-Kismon-1.0.5.exe`)
+- Portable ZIP filename includes version (e.g., `Kismon-1.0.5-Portable.zip`)
+- Dynamic version management from single source (`kismon/utils.py`)
+
+---
+
 ## [1.0.3-fork] - 2026-01-23
 
 ### Added
