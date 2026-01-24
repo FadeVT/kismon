@@ -450,11 +450,47 @@ class MainWindow(TemplateWindow):
 
     def on_about_dialog(self, widget):
         dialog = Gtk.AboutDialog()
+        dialog.set_transient_for(self.gtkwin)
+        dialog.set_modal(True)
+
         dialog.set_program_name("Kismon")
-        dialog.set_version(utils.get_version())
-        dialog.set_comments('GUI client for kismet')
-        dialog.set_website('https://www.salecker.org/software/kismon.html')
-        dialog.set_copyright("(c) 2010-2019 Patrick Salecker")
+        dialog.set_version("v" + utils.get_version())
+        dialog.set_comments(
+            "A GUI client for Kismet wireless network detector.\n\n"
+            "Features:\n"
+            "• Real-time network monitoring\n"
+            "• Interactive map with GPS tracking\n"
+            "• Network filtering and search\n"
+            "• Signal strength graphs\n"
+            "• Export to various formats"
+        )
+
+        dialog.set_website("https://github.com/FadeVT/kismon")
+        dialog.set_website_label("GitHub Repository")
+
+        dialog.set_authors([
+            "Patrick Salecker (Original Author)",
+            "FadeVT (Windows Fork Maintainer)",
+        ])
+
+        dialog.set_copyright(
+            "(c) 2010-2019 Patrick Salecker\n"
+            "(c) 2024-2026 FadeVT (Windows Fork)"
+        )
+
+        dialog.set_license(
+            "BSD 3-Clause License\n\n"
+            "Redistribution and use in source and binary forms, with or without "
+            "modification, are permitted provided that the following conditions are met:\n\n"
+            "1. Redistributions of source code must retain the above copyright notice.\n"
+            "2. Redistributions in binary form must reproduce the above copyright notice.\n"
+            "3. Neither the name of the copyright holder nor the names of its contributors "
+            "may be used to endorse or promote products derived from this software."
+        )
+        dialog.set_wrap_license(True)
+
+        dialog.set_logo_icon_name("network-wireless")
+
         dialog.run()
         dialog.destroy()
 
