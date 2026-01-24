@@ -69,21 +69,27 @@ class NetworkList:
             "Servers": "Servers",
         }
 
+        # Default Kismet WebUI columns
+        kismet_webui_columns = [
+            "Name", "Type", "Encryption", "Last Seen", "Packets",
+            "Signal", "Channel", "Manufacturer", "Clients", "Uptime", "QBSS Channel Usage"
+        ]
+
         # Check if config has old column names and migrate
         if len(self.config['network_list_columns']) > 0:
             old_columns = self.config['network_list_columns']
             # Check if any old column names exist
             has_old_columns = any(col in old_to_new_columns and col not in self.columns for col in old_columns)
-            if has_old_columns or "SSID" in old_columns or "Crypt" in old_columns or "Ch" in old_columns:
+            # Also check if missing key Kismet WebUI columns (indicates old config)
+            key_new_columns = ["Packets", "Clients", "Uptime", "QBSS Channel Usage"]
+            missing_key_columns = not any(col in old_columns for col in key_new_columns)
+            if has_old_columns or "SSID" in old_columns or "Crypt" in old_columns or "Ch" in old_columns or missing_key_columns:
                 # Reset to new default columns
                 self.config['network_list_columns'] = []
 
         if len(self.config['network_list_columns']) == 0:
             # Default to Kismet WebUI columns
-            self.config['network_list_columns'] = [
-                "Name", "Type", "Encryption", "Last Seen", "Packets",
-                "Signal", "Channel", "Manufacturer", "Clients", "Uptime", "QBSS Channel Usage"
-            ]
+            self.config['network_list_columns'] = kismet_webui_columns
 
         for column in self.columns:
             if column == "Signal":

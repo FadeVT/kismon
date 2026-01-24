@@ -103,7 +103,10 @@ class Config:
                 "ssid": "",
                 "bssid": "",
             },
-            "network_list_columns": [],
+            "network_list_columns": [
+                "Name", "Type", "Encryption", "Last Seen", "Packets",
+                "Signal", "Channel", "Manufacturer", "Clients", "Uptime", "QBSS Channel Usage"
+            ],
             "network_type_colors": {
                 "infrastructure": "#90EE90",  # Light green
                 "ad-hoc": "#FFB6C1",          # Light pink
