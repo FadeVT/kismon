@@ -105,7 +105,7 @@ class Config:
             },
             "network_list_columns": [
                 "Name", "Type", "Encryption", "Last Seen", "Packets",
-                "Signal", "Channel", "Manufacturer", "Clients", "Uptime", "QBSS Channel Usage"
+                "Signal", "Channel", "Manufacturer", "Clients", "Uptime", "Location"
             ],
             "network_type_colors": {
                 "infrastructure": "#90EE90",  # Light green

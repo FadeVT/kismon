@@ -41,7 +41,7 @@ class NetworkList:
             "Manufacturer",   # 7: OUI manufacturer
             "Clients",        # 8: number of clients
             "Uptime",         # 9: BSS uptime
-            "QBSS Channel Usage",  # 10: channel utilization %
+            "Location",           # 10: geocoded address from GPS
             # Additional columns (optional)
             "BSSID",          # 11: MAC address
             "First Seen",     # 12: first seen timestamp
@@ -67,12 +67,13 @@ class NetworkList:
             "Longitude": "Longitude",
             "Comment": "Comment",
             "Servers": "Servers",
+            "QBSS Channel Usage": "Location",  # Replaced with geocoded address
         }
 
         # Default Kismet WebUI columns
         kismet_webui_columns = [
             "Name", "Type", "Encryption", "Last Seen", "Packets",
-            "Signal", "Channel", "Manufacturer", "Clients", "Uptime", "QBSS Channel Usage"
+            "Signal", "Channel", "Manufacturer", "Clients", "Uptime", "Location"
         ]
 
         # Check if config has old column names and migrate
@@ -81,7 +82,7 @@ class NetworkList:
             # Check if any old column names exist
             has_old_columns = any(col in old_to_new_columns and col not in self.columns for col in old_columns)
             # Also check if missing key Kismet WebUI columns (indicates old config)
-            key_new_columns = ["Packets", "Clients", "Uptime", "QBSS Channel Usage"]
+            key_new_columns = ["Packets", "Clients", "Uptime", "Location"]
             missing_key_columns = not any(col in old_columns for col in key_new_columns)
             if has_old_columns or "SSID" in old_columns or "Crypt" in old_columns or "Ch" in old_columns or missing_key_columns:
                 # Reset to new default columns
@@ -143,7 +144,7 @@ class NetworkList:
             GObject.TYPE_STRING,  # 7: Manufacturer
             GObject.TYPE_INT,     # 8: Clients
             GObject.TYPE_STRING,  # 9: Uptime
-            GObject.TYPE_STRING,  # 10: QBSS Channel Usage
+            GObject.TYPE_STRING,  # 10: Location (geocoded address)
             GObject.TYPE_STRING,  # 11: BSSID
             GObject.TYPE_STRING,  # 12: First Seen
             GObject.TYPE_FLOAT,   # 13: Latitude
@@ -410,6 +411,12 @@ class NetworkList:
             return GObject.Value(GObject.TYPE_STRING, "n/a")
         return GObject.Value(GObject.TYPE_STRING, "%d%%" % value)
 
+    def prepare_network_address(self, value):
+        """Prepare geocoded address string"""
+        if not value or not value.strip():
+            return GObject.Value(GObject.TYPE_STRING, "")
+        return GObject.Value(GObject.TYPE_STRING, value)
+
     def prepare_network_servers(self, value):
         if len(value) == 0 or value is None:
             servers = None
@@ -497,7 +504,7 @@ class NetworkList:
             self.prepare_network_manufacturer(network.get("manuf", "")),  # 7: Manufacturer
             self.prepare_network_clients(network.get("clients", 0)),  # 8: Clients
             self.prepare_network_uptime(network.get("bss_timestamp", 0)),  # 9: Uptime
-            self.prepare_network_qbss(network.get("qbss_channel_usage", 0)),  # 10: QBSS
+            self.prepare_network_address(network.get("address", "")),  # 10: Location
             mac,                                                   # 11: BSSID
             self.prepare_network_time(network["firsttime"]),       # 12: First Seen
             self.prepare_network_coordinate(network["lat"]),       # 13: Latitude

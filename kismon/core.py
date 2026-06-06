@@ -41,6 +41,7 @@ from kismon.gui import MainWindow
 from kismon.config import Config
 from kismon.networks import Networks
 from kismon.tracks import Tracks
+from kismon.geocoding import GeocodingService
 import kismon.utils as utils
 import kismon.logger
 
@@ -80,6 +81,13 @@ class Core:
         self.init_client_threads()
         self.tracks = Tracks("%stracks.json" % user_dir)
         self.tracks.load()
+
+        # Initialize geocoding service for reverse geocoding GPS coordinates
+        geocoding_cache_file = "%sgeocoding_cache.json" % user_dir
+        self.geocoding = GeocodingService(geocoding_cache_file, logger)
+        self.geocoding.load_cache()
+        self.geocoding.add_callback(self.on_geocoding_complete)
+        self.geocoding.start()
 
         if "--disable-map" in sys.argv:
             self.map_error = "--disable-map used"
@@ -335,6 +343,12 @@ class Core:
             self.networks.add_device_data(device, server_id)
             mac = device['kismet.device.base.macaddr']
 
+            # Queue geocoding for networks with GPS coordinates
+            network = self.networks.get_network(mac)
+            if network and network.get('lat', 0) != 0 and network.get('lon', 0) != 0:
+                if not network.get('address'):
+                    self.geocoding.queue_geocode(mac, network['lat'], network['lon'])
+
             for source in device['kismet.device.base.seenby']:
                 source_uuid = source['kismet.common.seenby.uuid']
                 if source_uuid not in self.sources[server_id]:
@@ -367,6 +381,10 @@ class Core:
     def quit(self):
         self.clients_stop()
 
+        # Save geocoding cache and stop background thread
+        self.geocoding.save_cache()
+        self.geocoding.stop()
+
         if self.map is not None:
             lat = self.map.osm.get_property("latitude")
             lon = self.map.osm.get_property("longitude")
@@ -398,6 +416,14 @@ class Core:
             color = "green"
 
         self.map.add_marker(mac, color, network["lat"], network["lon"])
+
+    def on_geocoding_complete(self, mac, address):
+        """Called when geocoding completes for a network."""
+        if mac in self.networks.networks:
+            self.networks.networks[mac]['address'] = address
+            # Trigger UI update if network is in the recent list
+            if mac in self.networks.recent_networks:
+                self.networks.notify_add(mac)
 
 
 def main():

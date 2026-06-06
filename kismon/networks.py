@@ -409,6 +409,7 @@ class Networks:
                 "probed_ssids": probed_ssids,
                 "associated_clients": associated_clients,
                 "comment": '',
+                "address": '',
                 "servers": [],
             }
             self.networks[mac] = network
@@ -422,6 +423,8 @@ class Networks:
                 }
             if 'comment' not in network:
                 network['comment'] = ''
+            if 'address' not in network:
+                network['address'] = ''
             if 'phy' not in network:
                 network['phy'] = phy_name
 
